@@ -96,10 +96,12 @@ def journeys(brief, coords):
     road = ceil(km * 1.25)
     domestic = home_country == country
     india = domestic and country == "IN"
-    leave = datetime.combine(brief.start, time(6), home_zone)
+    leave = datetime.combine(brief.start, time(brief.depart_hour), home_zone)
     back = datetime.combine(
-        brief.start + timedelta(days=brief.days - 1), time(22), home_zone
+        brief.start + timedelta(days=brief.days - 1), time(brief.return_hour), home_zone
     )
+    if back <= leave:
+        return None
     models = []
     if domestic and km < 80:
         models.append(
@@ -173,7 +175,8 @@ def journeys(brief, coords):
         if not any(end_time - begin >= 15 for begin, end_time in windows):
             continue
         meals = brief.meals * brief.days
-        stay = brief.nightly * (brief.days - 1)
+        nights = max(0, (depart.date() - arrival.date()).days)
+        stay = brief.nightly * nights
         options.append(
             {
                 "mode": mode,
@@ -189,6 +192,7 @@ def journeys(brief, coords):
                 "windows": windows,
                 "meals": meals,
                 "stay": stay,
+                "nights": nights,
                 "reserve": fare + return_fare + meals + stay,
                 "return_fare": return_fare,
                 "return_minutes": return_minutes,

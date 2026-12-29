@@ -314,7 +314,7 @@ def test_jaipur_four_day_plan(monkeypatch):
         interests=["Heritage", "Museums", "Outdoors"],
     )
     places = trip_places(brief)
-    assert len(places) == 16 and all(p["tip"] and p["area"] for p in places)
+    assert len(places) == 20 and all(p["tip"] and p["area"] for p in places)
     options = compare_routes(brief, [p["id"] for p in places], {})["options"]
     assert len(options) >= 3
     balanced = options[0]
@@ -416,3 +416,69 @@ def test_rides_scale_and_allow_fixed_prices():
     )
     brief.transit = 50
     assert local_choices(9, brief)[0]["cost"] == 50
+
+
+def test_mumbai_search_uses_curated_week(monkeypatch):
+    from app.travel_tools import Interest, compare_routes, research_places, trip_places
+
+    city = "Mumbai, Maharashtra, India"
+    monkeypatch.setattr(
+        "app.travel_tools.resolve",
+        lambda _: {
+            "name": "Mumbai",
+            "admin1": "Maharashtra",
+            "country": "India",
+            "country_code": "IN",
+        },
+    )
+    catalog = research_places(city, 1275339)
+    assert len(catalog["places"]) == 24
+    assert all(p["tip"] and p["coords"] for p in catalog["places"])
+    brief = Brief(
+        city=city,
+        location_id=1275339,
+        days=7,
+        start="2027-01-01",
+        arrival=9,
+        budget=10000,
+        interests=list(Interest.__args__),
+    )
+    order = [p["id"] for p in trip_places(brief)]
+    result = compare_routes(brief, order, {})
+    assert len(result["options"]) >= 3
+    balanced = result["options"][0]
+    assert len(balanced["stops"]) >= 14
+    assert "gateway" in order and "csmvs" in order
+    assert all(
+        p["day"] != 3
+        for option in result["options"]
+        for p in option["stops"]
+        if p["id"] == "sgnp"
+    )
+    assert set(balanced["matched"]) == set(brief.interests)
+    assert all(sum(p["day"] == i for p in balanced["stops"]) >= 2 for i in range(7))
+
+
+def test_overnight_journey_budgets_only_nights_at_destination(monkeypatch):
+    from app.journeys import journeys
+    from app.travel_tools import COORDS
+
+    monkeypatch.setattr("app.journeys.transit_quote", lambda *args, **kwargs: None)
+    brief = Brief(
+        city="Jaipur",
+        origin={"city": "Kolkata"},
+        days=7,
+        start="2027-01-01",
+        arrival=9,
+        budget=50000,
+    )
+    train = next(j for j in journeys(brief, COORDS) if j["mode"] == "Train")
+    assert train["arrive"][:10] == "2027-01-02"
+    assert train["return_depart"][:10] == "2027-01-06"
+    assert train["nights"] == 4
+    assert train["stay"] == 4 * brief.nightly
+    brief.depart_hour = 8
+    brief.return_hour = 20
+    revised_train = next(j for j in journeys(brief, COORDS) if j["mode"] == "Train")
+    assert "T08:00" in revised_train["leave"]
+    assert "T20:00" in revised_train["return_arrive"]

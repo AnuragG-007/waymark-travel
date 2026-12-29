@@ -34,11 +34,11 @@ The four featured cities are Srinagar, Kochi, Kolkata and Jaipur. Udaipur is als
 
 ## Automated round trips
 
-Select a starting city for return travel or choose **I'm already there** for local sightseeing. No device coordinates are requested. Centres under 2 km apart in the same country use the local workflow. The date range includes travel days. Travel starts at 06:00 and ends by 22:00 on the final day in the origin time zone. The comparison tool calculates local time at the destination and reserves 45 minutes on either side of the sightseeing window. Longer transfers or time-zone differences can leave whole days free of visits.
+Select a starting city for return travel or choose **I'm already there** for local sightseeing. No device coordinates are requested. Centres under 2 km apart in the same country use the local workflow. The date range includes travel days. Set leave-at and arrive-by times in Trip preferences. The defaults are 06:00 on the first day and 22:00 on the last day in the starting city’s time zone. The daily timeline shows the estimated travel legs, arrival, bag drop and checkout. The lodging reserve counts nights between arrival and departure at the destination. The comparison tool calculates local time at the destination and reserves 45 minutes on either side of the sightseeing window. Longer transfers or time-zone differences can leave whole days free of visits.
 
 For a round trip the default food reserve is INR 500 per day and the lodging reserve is INR 1,500 per night. Adjust under Trip preferences. Daily travel to the first visit and back from the last visit, taxes, insurance and incidental spending are not individually priced. Selecting a different mode or Replace stop opens an editable revision. Use **Edit or refresh trip** and **Refresh itinerary** to recompute and save, even when the inputs stay the same. The browser sends the current revision as refresh_revision so retrying the same submission does not create a second revision. A refresh can change rankings and returns to the first option.
 
-The daily overview totals sightseeing minutes, transfer minutes and local visit and transfer allowances. Breaks and meals are separate. Jaipur has 16 curated stops. Seven carry published visiting windows, including [City Palace](https://citypalace.org/visit) and [Anokhi Museum](https://www.anokhimuseum.com/opening-times/). Anokhi uses a separate Sunday window, Monday closure and seasonal closure. These windows are stored locally and can change. Confirm holiday dates and last admission at the linked venue. Unlisted hours are unknown. The planner groups nearby sights by area when available.
+The daily overview totals sightseeing minutes, transfer minutes and local visit and transfer allowances. Breaks and meals are separate. Jaipur has 20 curated stops. Seven carry published visiting windows, including [City Palace](https://citypalace.org/visit) and [Anokhi Museum](https://www.anokhimuseum.com/opening-times/). Anokhi uses a separate Sunday window, Monday closure and seasonal closure. These windows are stored locally and can change. Confirm holiday dates and last admission at the linked venue. Unlisted hours are unknown. The planner groups nearby sights by area when available.
 
 Transport scenarios are planning estimates. Road and rail distances approximate 1.25 times city-centre great-circle distance. The model uses the following inputs.
 
@@ -47,7 +47,7 @@ Transport scenarios are planning estimates. Road and rail distances approximate 
 - Cab estimates use the [Delhi AC taxi benchmark](https://transport.delhi.gov.in/sites/default/files/Transport/circulars-orders/output.pdf), INR 40 for the first km plus INR 20 per additional km. The assumed speed is 28 or 48 km/h plus 15 minutes. Bus and metro estimates assume INR 2 per estimated km with a minimum, plus access time.
 - Outside India these models use an illustrative 1.5 multiplier. Cross-border trips consider flights only. The estimates do not establish route availability. Without a separate transit result the return mirrors the outbound duration and fare.
 
-For optional public transit lookup set GOOGLE_ROUTES_API_KEY in the root .env and restart FastAPI. Enable the [Google Routes API](https://developers.google.com/maps/documentation/routes/transit-route) on that key. A request sends city-centre coordinates and outbound departure time for future same-country trips up to 750 km. A returned route adds a Scheduled transit option with line details and its INR fare if present. Other currencies and missing fares use the model. When an outbound transit route is found, a second request checks the reverse direction for arrival by 22:00 at home. Each request may incur provider charges, including on refresh. Missing return prices use the outbound estimate.
+For optional public transit lookup set GOOGLE_ROUTES_API_KEY in the root .env and restart FastAPI. Enable the [Google Routes API](https://developers.google.com/maps/documentation/routes/transit-route) on that key. A request sends city-centre coordinates and outbound departure time for future same-country trips up to 750 km. A returned route adds a Scheduled transit option with line details and its INR fare if present. Other currencies and missing fares use the model. When an outbound transit route is found, a second request checks the reverse direction for the requested arrive-by time at home. Each request may incur provider charges, including on refresh. Missing return prices use the outbound estimate.
 
 ## Comparing local routes
 
@@ -61,7 +61,7 @@ The INR total converts at the latest dated Frankfurter reference rate. Set TWELV
 
 ## Worldwide search
 
-Plan worldwide searches populated places via Open-Meteo geocoding. The city name goes to the search service and the selected numeric ID is resolved again in MCP. The local index uses up to 20 deduplicated sights in the same country within 10 km of the returned centre. Some cities have sparse or missing coverage. Distance is straight-line from the centre. Dynamic visits reserve 35 to 150 minutes by category and INR 300 outdoors or INR 800 otherwise, independent of local prices. Verify access, actual costs and transit before travel.
+Plan worldwide searches populated places via Open-Meteo geocoding. The city name goes to the search service and the selected numeric ID is resolved again in MCP. The local index uses up to 20 deduplicated sights in the same country within 10 km of the returned centre. When the inner radius has fewer than 14 distinct names, the lookup considers sights up to 25 km away. Some cities still have sparse or missing coverage. Distance is straight-line from the centre. Dynamic visits reserve 35 to 150 minutes by category and INR 300 outdoors or INR 800 otherwise, independent of local prices. Verify access, actual costs and transit before travel.
 
 The compressed backend/app/sights.tsv.gz index is adapted from the [GeoNames worldwide extract](https://download.geonames.org/export/dump/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It retains ID, name, latitude, longitude, feature code and country for selected museums, parks, gardens, monuments, historic sites, temples, beaches and other sightseeing features. The place index contains 192,609 records. The five featured and legacy Indian city shortcuts use separate curated schedules.
 
@@ -69,13 +69,15 @@ The compressed backend/app/sights.tsv.gz index is adapted from the [GeoNames wor
 
 When coordinates are known the transit allowance defaults to INR 10 plus INR 3 per estimated road kilometre, rounded up. Explicit per-ride inputs override the model. Each link shows an alternative for comparison. Only the highlighted transfer counts towards the schedule and total. Map points are approximate and local fares are illustrative. For multi-day trips the hotel search uses the first or last sightseeing stop with the shortest mean straight-line distance to known daily endpoints. Links let travellers check prices. Kolkata includes three property examples. Rooms and intercity fares require confirmation before booking.
 
+Mumbai includes 24 curated sights with neighbourhoods, visit ideas and approximate map points, including Colaba, Kala Ghoda, Malabar Hill, Bandra and Borivali. The special Mumbai catalog supports both the city shortcut and the GeoNames search result. See [Incredible India](https://www.incredibleindia.gov.in/en/maharashtra/mumbai) and [Mumbai City tourism](https://mumbaicity.gov.in/en/tourism/places-of-interest/).
+
 Kolkata includes 20 sights. Published visiting information comes from [Indian Museum](https://indianmuseumkolkata.org/visitors-information/), [Victoria Memorial](https://victoriamemorial-cal.org/visit-us/), [Science City](https://sciencecitykolkata.org.in/), [Birla Planetarium](https://mpbirlaplanetarium.org/tickets/), [Alipore Zoo](https://kolkatazoo.in/web/fee-zoo-hours) and [Eco Park](https://ecoparknewtown.com/about-us). Other time windows are planning assumptions. Verify special closures and showtimes.
 
 ## Three-minute demo
 
 1. Choose Jaipur, add Udaipur as your starting city, select three days and a ₹12,000 budget. Build the itinerary and inspect the journey comparison.
 2. Select Replace stop on a visit and press Update itinerary. Compare the new timings and costs.
-3. Reload the page to recover the saved revision. A zero budget demonstrates the empty itinerary state.
+3. Reload the page, then open the saved revision under My trips. A zero budget demonstrates the empty itinerary state.
 
 ## Deployment
 
@@ -99,9 +101,9 @@ Run the following from the project root with WAYMARK_TEST_DATABASE_URL set to a 
 
     & .\.venv-verified\Scripts\python.exe backend/evaluate.py
 
-On the local Windows development machine, 20 sequential requests with deterministic ranking and dates outside the forecast window took 218 ms at p50 and 333 ms at p95 (nearest rank, excluding startup and session creation). Eighty returned routes passed the benchmark checks for unique stops, daily and journey windows, stored closures, transfer gaps, budget and total reconciliation. Network latency, live providers and cold starts are outside this measurement.
+On the local Windows development machine, 20 sequential requests with deterministic ranking and dates outside the forecast window took 215 ms at p50 and 473 ms at p95 (nearest rank, excluding startup and session creation). Seventy-six returned routes passed the benchmark checks for unique stops, daily and journey windows, stored closures, transfer gaps, budget and total reconciliation. Network latency, live providers and cold starts are outside this measurement.
 
-The ten hand-labelled city/interest pairs in the script cover five curated cities. Hit@3 counts queries with at least one relevant sight in the first three. Macro recall@3 averages the proportion of labelled sights found per query. Candidate ranking scored 10/10 hits and 82.0% recall. Chronological sightseeing order scored 10/10 hits and 71.6% recall. These development examples were used for tuning. They measure internal relevance and consistency, with no claims about worldwide accuracy, ticket prices or visitor satisfaction.
+The ten hand-labelled city/interest pairs in the script cover five curated cities. Hit@3 counts queries with at least one relevant sight in the first three. Macro recall@3 averages the proportion of labelled sights found per query. Candidate ranking scored 10/10 hits and 79.5% recall. Chronological sightseeing order scored 10/10 hits and 70.2% recall. These development examples were used for tuning. They measure internal relevance and consistency, with no claims about worldwide accuracy, ticket prices or visitor satisfaction.
 
 ## Verification
 

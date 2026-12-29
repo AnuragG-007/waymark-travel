@@ -9,7 +9,7 @@ import httpx
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field, model_validator
 
-from app import jaipur, kolkata
+from app import jaipur, kolkata, mumbai
 from app.alternatives import (
     generate,
     local_choices,
@@ -22,6 +22,7 @@ from app.world import label, nearby, resolve
 
 City = Annotated[str, Field(min_length=1, max_length=180)]
 COORDS = {
+    "Mumbai": (19.076, 72.8777),
     "Jaipur": (26.91, 75.79),
     "Udaipur": (24.59, 73.68),
     "Kochi": (9.97, 76.24),
@@ -64,6 +65,7 @@ class PersonalStop(BaseModel, extra="forbid"):
 mcp = FastMCP("Waymark travel tools")
 # Amounts are planning allowances in INR per person, never quoted ticket prices.
 PLACES = {
+    "Mumbai": [],
     "Srinagar": [
         ("dal", "Dal Lake shoreline", "Outdoors", 75, 150),
         ("nishat", "Nishat Bagh", "Outdoors", 75, 250),
@@ -109,6 +111,8 @@ class Brief(BaseModel, extra="forbid"):
     skip: list[Annotated[str, Field(max_length=80)]] = Field(
         default_factory=list, max_length=40
     )
+    depart_hour: int = Field(default=6, ge=0, le=23)
+    return_hour: int = Field(default=22, ge=0, le=23)
     meals: int = Field(default=500, ge=0, le=100000)
     nightly: int = Field(default=1500, ge=0, le=100000)
     country: str | None = Field(default=None, pattern="^[A-Z]{2}$")
@@ -148,6 +152,8 @@ def research_places(city: City, location_id: int | None = None) -> dict[str, Any
         row = resolve(location_id)
         if city != label(row):
             return {"places": [], "error": "city_mismatch"}
+        if location_id == 1275339 and row.get("country_code") == "IN":
+            return mumbai.catalog()
         if (
             row.get("country_code") == "IN"
             and row["name"] in PLACES
@@ -159,6 +165,8 @@ def research_places(city: City, location_id: int | None = None) -> dict[str, Any
             "places": nearby(location_id),
             "source": f"https://www.geonames.org/{location_id}/",
         }
+    if city == "Mumbai":
+        return mumbai.catalog()
     if city == "Kolkata":
         return kolkata.catalog()
     keys = ("id", "name", "interest", "minutes", "allowance")

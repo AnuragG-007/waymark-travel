@@ -11,12 +11,23 @@ import {
   Compass,
   ArrowRight,
   X,
+  TrainFront,
+  Plane,
 } from "lucide-react";
 
-import { Stays, JourneySummary, duration, stopTip } from "./journey";
+import {
+  Stays,
+  JourneySummary,
+  DayTravel,
+  journeyEvents,
+  duration,
+  stopTip,
+} from "./journey";
 type Brief = {
   refresh_revision?: number;
   origin?: { city: string; location_id?: number; country?: string };
+  depart_hour?: number;
+  return_hour?: number;
   meals?: number;
   nightly?: number;
   skip?: string[];
@@ -70,6 +81,22 @@ const dayDate = (s: string, i: number) => {
   date.setUTCDate(date.getUTCDate() + i);
   return date.toISOString().slice(0, 10);
 };
+type TripCost = {
+  mode: string;
+  round_trip: number;
+  minutes: number;
+  stay: number;
+  meals: number;
+  reserve: number;
+};
+class BudgetError extends Error {
+  constructor(
+    public costs: TripCost[],
+    public code: string,
+  ) {
+    super("No sightseeing plan fits these trip settings.");
+  }
+}
 async function api(path: string, body?: unknown) {
   const r = await fetch("/v1/" + path, {
     method: body === undefined ? "GET" : "POST",
@@ -84,29 +111,7 @@ async function api(path: string, body?: unknown) {
       (code === "travel_budget" || code === "travel_fit") &&
       error.fields?.length
     ) {
-      const costs = error.fields
-        .map(
-          (c: {
-            mode: string;
-            round_trip: number;
-            minutes: number;
-            reserve: number;
-          }) =>
-            c.mode +
-            " " +
-            currency(c.round_trip) +
-            " return (" +
-            duration(c.minutes) +
-            " outbound), " +
-            currency(c.reserve) +
-            " before visits",
-        )
-        .join(" · ");
-      throw new Error(
-        "No itinerary fits. " +
-          costs +
-          ". Adjust meals and lodging in Trip preferences, or increase your budget.",
-      );
+      throw new BudgetError(error.fields, code);
     }
     const reasons: Record<string, string> = {
       travel_time:
@@ -125,7 +130,7 @@ async function api(path: string, body?: unknown) {
       );
     throw new Error(
       code === "no_attractions"
-        ? "No indexed sights within 10 km of this city centre. Try a nearby city."
+        ? "The destination catalog has no sights near this city. Try a nearby city or add your own stops."
         : "Check the selected destination and trip details.",
     );
   }
@@ -251,6 +256,7 @@ export default function Home() {
     [current, setCurrent] = useState<Trip | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    [budgetError, setBudgetError] = useState<BudgetError | null>(null),
     [ready, setReady] = useState(false);
   const [request, setRequest] = useState(""),
     [session, setSession] = useState(false);
@@ -263,17 +269,20 @@ export default function Home() {
       .then((saved: Trip[]) => {
         setSession(true);
         setTrips(saved);
-        if (saved.length) {
-          setCurrent(saved[0]);
-          setForm(saved[0].brief);
-        }
       })
       .catch((e) => {
         if (e.message !== "session") setError(e.message);
       })
       .finally(() => setReady(true));
   }, []);
+  useEffect(() => {
+    if (budgetError)
+      planner.current
+        ?.querySelector(".budgetHelp")
+        ?.scrollIntoView({ block: "nearest" });
+  }, [budgetError]);
   function edit<K extends keyof Brief>(key: K, value: Brief[K]) {
+    setBudgetError(null);
     setForm((f) => ({ ...f, [key]: value }));
   }
   async function submit(e: FormEvent) {
@@ -281,6 +290,7 @@ export default function Home() {
     if (!form.city || originSearch) return;
     setBusy(true);
     setError("");
+    setBudgetError(null);
     const id = current?.id || request || crypto.randomUUID();
     setRequest(id);
     if (
@@ -314,6 +324,10 @@ export default function Home() {
       setTrips((old) => [trip, ...old.filter((t) => t.id !== trip.id)]);
       setRequest("");
     } catch (e) {
+      if (e instanceof BudgetError) {
+        setBudgetError(e);
+        return;
+      }
       const msg = (e as Error).message;
       if (msg === "session") {
         setSession(false);
@@ -372,6 +386,7 @@ export default function Home() {
   }
   function focusPlanner(newTrip = false) {
     setOriginSearch(!form.origin && newTrip);
+    setBudgetError(null);
     planner.current?.showModal();
     if (planner.current) planner.current.scrollTop = 0;
   }
@@ -542,11 +557,12 @@ export default function Home() {
                   required
                   min="0"
                   max="1000000"
+                  id="planner-budget"
                   value={form.budget}
                   onChange={(e) => edit("budget", +e.target.value)}
                 />
               </label>
-              <details className="preferences">
+              <details className="preferences" id="trip-preferences">
                 <summary>Trip preferences · optional</summary>
                 <div className="advanced">
                   <label>
@@ -586,6 +602,32 @@ export default function Home() {
                             "Scheduled transit",
                           ].map((m) => (
                             <option key={m}>{m}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Leave starting city at
+                        <select
+                          value={form.depart_hour ?? 6}
+                          onChange={(e) => edit("depart_hour", +e.target.value)}
+                        >
+                          {Array.from({ length: 24 }, (_, h) => (
+                            <option key={h} value={h}>
+                              {time(h * 60)} local
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Arrive home by
+                        <select
+                          value={form.return_hour ?? 22}
+                          onChange={(e) => edit("return_hour", +e.target.value)}
+                        >
+                          {Array.from({ length: 24 }, (_, h) => (
+                            <option key={h} value={h}>
+                              {time(h * 60)} local
+                            </option>
                           ))}
                         </select>
                       </label>
@@ -780,7 +822,92 @@ export default function Home() {
             : "Local planning covers sightseeing and rides between stops. Add your city to include the journey, food and lodging."}{" "}
           Choose 1–7 days. Times are local.
         </p>
+        {budgetError && (
+          <section className="budgetHelp" aria-label="Budget comparison">
+            <h3 role="alert">
+              {budgetError.code === "travel_budget"
+                ? "Budget too low for these trip costs"
+                : "No visits fit these settings"}
+            </h3>
+            <p>
+              {currency(form.budget)} budget per person. These cost estimates
+              cover transport, lodging and meals. Ticket availability must be
+              checked separately.
+            </p>
+            {budgetError.costs.map((cost) => (
+              <div key={cost.mode} className="budgetMode">
+                <div>
+                  <strong>{cost.mode}</strong>
+                  <small>
+                    {duration(cost.minutes)} outbound ·{" "}
+                    {currency(cost.round_trip)} return travel
+                  </small>
+                </div>
+                <div>
+                  <strong>{currency(cost.reserve)}</strong>
+                  <small>
+                    {cost.reserve >= form.budget
+                      ? cost.reserve === form.budget
+                        ? "No budget left for visits"
+                        : currency(cost.reserve - form.budget) +
+                          " over budget before visits"
+                      : currency(form.budget - cost.reserve) +
+                        " left for visits"}
+                  </small>
+                </div>
+                <small>
+                  Stay {currency(cost.stay)} · Meals {currency(cost.meals)}
+                </small>
+              </div>
+            ))}
+            <button
+              className="primary"
+              onClick={() => {
+                const budget =
+                  planner.current?.querySelector<HTMLInputElement>(
+                    "#planner-budget",
+                  );
+                budget?.focus();
+                budget?.select();
+              }}
+            >
+              Edit trip budget
+            </button>
+            <button
+              className="maplink"
+              onClick={() => {
+                const prefs =
+                  planner.current?.querySelector<HTMLDetailsElement>(
+                    "#trip-preferences",
+                  );
+                if (prefs) {
+                  prefs.open = true;
+                  prefs.querySelector("summary")?.focus();
+                }
+              }}
+            >
+              Adjust lodging and meals
+            </button>
+          </section>
+        )}
         {error && <p role="alert">{error}</p>}
+        {busy && (
+          <div className="planLoading" role="status" aria-live="polite">
+            <div className="travelLoader" aria-hidden="true">
+              <TrainFront className="loaderTrain" size={42} />
+              <Plane className="loaderPlane" size={34} />
+            </div>
+            <h3>
+              {current
+                ? "Rebuilding your itinerary"
+                : "Building your itinerary"}
+            </h3>
+            <p>
+              Checking sights, travel windows and route options. This can take a
+              moment.
+            </p>
+          </div>
+        )}
       </dialog>
       {current && (
         <section className="wrap panel result" id="route" aria-live="polite">
@@ -860,8 +987,11 @@ export default function Home() {
               value={total}
             />
             <span>
-              {(route ?? current.schedule).stops.length} visits ·{" "}
-              {currency(current.brief.budget)} budget
+              {(route ?? current.schedule).stops.length}{" "}
+              {(route ?? current.schedule).stops.length === 1
+                ? "visit"
+                : "visits"}{" "}
+              · {currency(current.brief.budget)} budget
             </span>
           </div>
           {route?.journey && (
@@ -871,13 +1001,16 @@ export default function Home() {
               change={(mode) => revise({ preferred_mode: mode })}
             />
           )}
-          {route && current.brief.days > 1 && (
+          {route && (route.journey?.nights ?? current.brief.days - 1) > 0 && (
             <Stays
               route={route}
               city={current.brief.city}
-              start={current.brief.start}
-              end={dayDate(current.brief.start, current.brief.days - 1)}
-              nights={current.brief.days - 1}
+              start={route.journey?.arrive.slice(0, 10) ?? current.brief.start}
+              end={
+                route.journey?.return_depart.slice(0, 10) ??
+                dayDate(current.brief.start, current.brief.days - 1)
+              }
+              nights={route.journey?.nights ?? current.brief.days - 1}
             />
           )}
           <Converter
@@ -904,6 +1037,12 @@ export default function Home() {
             const stops = (route ?? current.schedule).stops.filter(
               (p) => p.day === i,
             );
+            const dayPlan = journeyEvents(
+              route?.journey,
+              date,
+              current.brief.start,
+              dayDate(current.brief.start, current.brief.days - 1),
+            );
             const areas = Array.from(
               new Set(stops.map((s) => s.area).filter(Boolean)),
             );
@@ -928,7 +1067,15 @@ export default function Home() {
                       year: "numeric",
                     })}
                   </small>
-                  <h3>{areas.join(" / ") || stops[0]?.name || "Open day"}</h3>
+                  <h3>
+                    {dayPlan.title ||
+                      areas.join(" / ") ||
+                      stops[0]?.name ||
+                      "Free day"}
+                  </h3>
+                  {dayPlan.title && stops.length > 0 && (
+                    <p>{areas.join(" / ") || stops[0]?.name}</p>
+                  )}
                   {stops.length > 0 && (
                     <p>
                       {stops.length} {stops.length === 1 ? "visit" : "visits"} ·{" "}
@@ -946,112 +1093,117 @@ export default function Home() {
                       : "Check the hourly forecast before heading out."}
                   </p>
                 )}
-                {stops.length ? (
-                  stops.map((s, i) => (
-                    <div key={s.id}>
-                      {i > 0 && (
-                        <Transfer
-                          from={stops[i - 1]}
-                          to={s}
-                          city={current.brief.city}
-                        />
-                      )}
-                      {s.lunch != null && (
-                        <div className="meal">
-                          {time(s.lunch)} – {time(s.lunch + 45)} · Lunch near{" "}
-                          {s.name}{" "}
-                          <a
-                            target="_blank"
-                            rel="noreferrer"
-                            href={
-                              "https://www.google.com/maps/search/?api=1&query=" +
-                              encodeURIComponent(
-                                "restaurants near " +
-                                  s.name +
-                                  ", " +
-                                  current.brief.city,
-                              )
-                            }
-                          >
-                            Find food nearby ↗
-                          </a>
-                        </div>
-                      )}
-                      <div className="stop">
-                        <time>
-                          {time(s.start)}–{time(s.end)}
-                          <b className="duration">
-                            {duration(s.end - s.start)}
-                          </b>
-                        </time>
-                        <strong>
-                          {s.required && "★ "}
-                          {s.source ? (
-                            <a href={s.source} target="_blank" rel="noreferrer">
-                              {s.name} ↗
+                <DayTravel events={dayPlan.before} />
+                {stops.length
+                  ? stops.map((s, i) => (
+                      <div key={s.id}>
+                        {i > 0 && (
+                          <Transfer
+                            from={stops[i - 1]}
+                            to={s}
+                            city={current.brief.city}
+                          />
+                        )}
+                        {s.lunch != null && (
+                          <div className="meal">
+                            {time(s.lunch)} – {time(s.lunch + 45)} · Lunch near{" "}
+                            {s.name}{" "}
+                            <a
+                              target="_blank"
+                              rel="noreferrer"
+                              href={
+                                "https://www.google.com/maps/search/?api=1&query=" +
+                                encodeURIComponent(
+                                  "restaurants near " +
+                                    s.name +
+                                    ", " +
+                                    current.brief.city,
+                                )
+                              }
+                            >
+                              Find food nearby ↗
                             </a>
-                          ) : (
-                            s.name
-                          )}
-                          <div className="tip">
-                            {stopTip(s, current.forecast.rain?.[date])}
                           </div>
-                          {s.visit_hours && s.hours_source && (
-                            <div>
+                        )}
+                        <div className="stop">
+                          <time>
+                            {time(s.start)}–{time(s.end)}
+                            <b className="duration">
+                              {duration(s.end - s.start)}
+                            </b>
+                          </time>
+                          <strong>
+                            {s.required && "★ "}
+                            {s.source ? (
                               <a
-                                className="maplink"
-                                href={s.hours_source}
+                                href={s.source}
                                 target="_blank"
                                 rel="noreferrer"
                               >
-                                Published hours {time(s.visit_hours[0])}–
-                                {time(s.visit_hours[1])} ↗
+                                {s.name} ↗
                               </a>
+                            ) : (
+                              s.name
+                            )}
+                            <div className="tip">
+                              {stopTip(s, current.forecast.rain?.[date])}
                             </div>
-                          )}
-                          <a
-                            className="maplink"
-                            target="_blank"
-                            rel="noreferrer"
-                            href={
-                              "https://www.google.com/maps/search/?api=1&query=" +
-                              encodeURIComponent(
-                                s.name + ", " + current.brief.city,
-                              )
-                            }
-                          >
-                            View on map ↗
-                          </a>
-                          {!s.required && (
-                            <button
+                            {s.visit_hours && s.hours_source && (
+                              <div>
+                                <a
+                                  className="maplink"
+                                  href={s.hours_source}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  Published hours {time(s.visit_hours[0])}–
+                                  {time(s.visit_hours[1])} ↗
+                                </a>
+                              </div>
+                            )}
+                            <a
                               className="maplink"
-                              disabled={busy}
-                              onClick={() =>
-                                revise({
-                                  skip: [...(current.brief.skip ?? []), s.id],
-                                })
+                              target="_blank"
+                              rel="noreferrer"
+                              href={
+                                "https://www.google.com/maps/search/?api=1&query=" +
+                                encodeURIComponent(
+                                  s.name + ", " + current.brief.city,
+                                )
                               }
                             >
-                              Replace stop
-                            </button>
-                          )}
-                          {s.km != null && (
-                            <div className="distance">
-                              {s.km} km from centre
-                            </div>
-                          )}
-                        </strong>
-                        <span>{currency(s.allowance)}</span>
+                              View on map ↗
+                            </a>
+                            {!s.required && (
+                              <button
+                                className="maplink"
+                                disabled={busy}
+                                onClick={() =>
+                                  revise({
+                                    skip: [...(current.brief.skip ?? []), s.id],
+                                  })
+                                }
+                              >
+                                Replace stop
+                              </button>
+                            )}
+                            {s.km != null && (
+                              <div className="distance">
+                                {s.km} km from centre
+                              </div>
+                            )}
+                          </strong>
+                          <span>{currency(s.allowance)}</span>
+                        </div>
                       </div>
-                    </div>
-                  ))
-                ) : (
-                  <p>
-                    {route?.journey
-                      ? "Free time or travel day. Check your arrival and return windows."
-                      : "No additional unique stop fits the current catalog, hours and budget. Add a personal stop in Trip preferences."}
-                  </p>
-                )}
+                    ))
+                  : !dayPlan.title && (
+                      <p>
+                        Free time. No additional stop fits the catalog, opening
+                        hours and budget.
+                      </p>
+                    )}
+                <DayTravel events={dayPlan.after} />
               </section>
             );
           })}

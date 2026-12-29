@@ -26,6 +26,7 @@ export type Journey = Connection & {
   return_arrive: string;
   meals: number;
   stay: number;
+  nights?: number;
   india: boolean;
 };
 
@@ -91,8 +92,8 @@ export function JourneySummary({
         ))}
       </div>
       <p>
-        Local times. Planning windows assume a 06:00 departure and a return by
-        22:00. Check available departures before booking.
+        Estimated local times use your leave-at and arrive-by settings. Check
+        actual departures before booking.
       </p>
       {j.mode === "Flight" ? (
         <a
@@ -286,7 +287,7 @@ export function Stays({
   nights: number;
 }) {
   const base = route.base;
-  const near = base?.near ?? route.stops[0]?.name ?? city;
+  const near = base?.near ?? city;
   const search = new URLSearchParams({
     ss: near + ", " + city,
     checkin: start,
@@ -375,5 +376,108 @@ export function Stays({
         </div>
       )}
     </section>
+  );
+}
+
+type TravelEvent = { title: string; stamp?: string; note?: string };
+
+export function journeyEvents(
+  j: Journey | undefined,
+  day: string,
+  first: string,
+  last: string,
+) {
+  const before: TravelEvent[] = [];
+  const after: TravelEvent[] = [];
+  if (!j) return { title: "", before, after };
+
+  const withinTrip = (stamp: string) => {
+    const date = stamp.slice(0, 10);
+    return date < first ? first : date > last ? last : date;
+  };
+  const outbound = withinTrip(j.leave) === day;
+  const arrival = withinTrip(j.arrive) === day;
+  const departure = withinTrip(j.return_depart) === day;
+  const home = withinTrip(j.return_arrive) === day;
+  const overnight =
+    j.nights ?? (j.arrive.slice(0, 10) < j.return_depart.slice(0, 10) ? 1 : 0);
+  if (outbound)
+    before.push({
+      title: "Leave " + j.from,
+      stamp: j.leave,
+      note:
+        j.mode +
+        " · " +
+        inr(j.fare) +
+        " outbound estimate. Confirm the terminal or station and reporting time.",
+    });
+  if (arrival) {
+    before.push({
+      title: "Arrive in " + j.to,
+      stamp: j.arrive,
+      note: "Estimated arrival. Allow time to get to your accommodation or first stop.",
+    });
+    if (overnight)
+      before.push({
+        title: "Hotel check-in or bag drop",
+        note: "Confirm check-in with your property. Request early bag drop or late-arrival access if needed.",
+      });
+  }
+  if (departure && overnight)
+    before.push({
+      title: "Hotel checkout",
+      note: "Confirm the checkout deadline. Arrange luggage storage if you plan to visit more places before leaving.",
+    });
+  if (departure)
+    after.push({
+      title: "Leave " + j.to,
+      stamp: j.return_depart,
+      note:
+        j.mode +
+        " · " +
+        inr(j.return_fare ?? j.fare) +
+        " return estimate. Allow time to collect bags and reach the terminal.",
+    });
+  if (home)
+    after.push({
+      title: "Arrive home in " + j.from,
+      stamp: j.return_arrive,
+      note: "Estimated arrival. Check onward transport if you get in late.",
+    });
+  const title =
+    outbound || arrival
+      ? departure || home
+        ? "Outbound and return travel"
+        : arrival
+          ? "Travel and arrival"
+          : "Outbound travel"
+      : departure || home
+        ? "Checkout and return travel"
+        : "";
+  const inTransit =
+    (day > withinTrip(j.leave) && day < withinTrip(j.arrive)) ||
+    (day > withinTrip(j.return_depart) && day < withinTrip(j.return_arrive));
+  if (inTransit)
+    before.push({
+      title: "In transit",
+      note: j.mode + " · Refer to your chosen departure and arrival times.",
+    });
+  return { title: title || (inTransit ? "Travel day" : ""), before, after };
+}
+
+export function DayTravel({ events }: { events: TravelEvent[] }) {
+  if (!events.length) return null;
+  return (
+    <ol className="travelDay">
+      {events.map((event) => (
+        <li key={event.title}>
+          <strong>{event.title}</strong>
+          {event.stamp && (
+            <time dateTime={event.stamp}>{local(event.stamp)} local</time>
+          )}
+          {event.note && <p>{event.note}</p>}
+        </li>
+      ))}
+    </ol>
   );
 }

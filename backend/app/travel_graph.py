@@ -46,7 +46,7 @@ async def connect_travel():
 class Ranking(BaseModel):
     order: list[str] = Field(
         min_length=1,
-        max_length=20,
+        max_length=24,
         description="Place IDs in preferred order, using the exact id values from the candidate list.",
     )
 

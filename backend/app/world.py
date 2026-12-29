@@ -75,15 +75,18 @@ def nearby(location_id):
     row = resolve(location_id)
     lat, lon = row["latitude"], row["longitude"]
     rows = index()
-    # A tenth of a degree in latitude covers the 10 km search radius.
-    start = bisect_left(rows, (lat - 0.1,))
-    end = bisect_right(rows, (lat + 0.1,))
+    # Scan up to 25 km, preferring the inner 10 km when coverage is sufficient.
+    start = bisect_left(rows, (lat - 0.23,))
+    end = bisect_right(rows, (lat + 0.23,))
     sights = []
     for y, x, country, key, name, code in rows[start:end]:
         if country == row["country_code"]:
             km = distance(lat, lon, y, x)
-            if km <= 10:
+            if km <= 25:
                 sights.append((km, key, name, code, y, x))
+    inner = [p for p in sights if p[0] <= 10]
+    if len({p[2].casefold() for p in inner}) >= 14:
+        sights = inner
     places = []
     seen = set()
     for km, key, name, code, y, x in sorted(sights):

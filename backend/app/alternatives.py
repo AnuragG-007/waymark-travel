@@ -91,7 +91,7 @@ def stay_base(stops):
         day = list(group)
         endpoints.extend([day[0], day[-1]])
     known = [p for p in endpoints if p.get("coords")]
-    if not known:
+    if len({tuple(p["coords"]) for p in known}) < 2:
         return None
 
     def commute(p):
@@ -176,7 +176,7 @@ def score(days, brief, profile, rain, ranks, journey):
         leg = p.get("leg")
         if leg:
             value -= leg["minutes"] * 0.25 + (leg["km"] or 0) * 2
-    value += len(covered) * 30
+    value += len(covered) * 165
     for i, day in enumerate(days):
         if not day:
             continue
@@ -186,6 +186,8 @@ def score(days, brief, profile, rain, ranks, journey):
             else ((brief.arrival if i == 0 else 9) * 60, 1080)
         )
         value += 45
+        if end - start >= 300:
+            value += 65 * (len(day) >= 2) + 35 * (len(day) >= 3)
         target = min(300, (end - start) * 0.65)
         visit_minutes = sum(p["minutes"] for p in day)
         value += min(visit_minutes, target) * (
@@ -218,6 +220,17 @@ def generate(brief, catalog, order, rain, journeys=None):
     # Insert neighbours together so early pruning does not scatter a district
     # across several days. Preserve the agent's priorities in the score.
     clusters = {}
+    coverage = {
+        tag: sum(tag in matches(p, brief.interests) for p in ranked)
+        for tag in brief.interests
+    }
+    ranked = sorted(
+        ranked,
+        key=lambda p: min(
+            (coverage[tag] for tag in matches(p, brief.interests)),
+            default=len(ranked) + 1,
+        ),
+    )
     for place in ranked:
         clusters.setdefault(place.get("area") or place["id"], []).append(place)
     insertion_order = [p for group in clusters.values() for p in group]

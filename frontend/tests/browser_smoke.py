@@ -12,8 +12,10 @@ def main():
             page = browser.new_page(viewport={"width": width, "height": 950})
             page.goto(os.getenv("WAYMARK_BROWSER_URL", "http://127.0.0.1:3000"))
             page.get_by_role("button", name="Search worldwide").click()
-            page.locator("dialog.planner").get_by_role("button", name="Jaipur", exact=True).click()
-            page.get_by_text("already there",exact=False).click()
+            page.locator("dialog.planner").get_by_role(
+                "button", name="Jaipur", exact=True
+            ).click()
+            page.get_by_text("already there", exact=False).click()
             page.get_by_label("First day").fill("2030-02-01")
             page.get_by_label("Visit budget").fill("1800")
             page.get_by_role("button", name="Build itinerary").click()
@@ -31,6 +33,10 @@ def main():
             expect(page.get_by_role("heading", name="What changed")).to_be_visible()
             expect(page.locator(".dayhead").first).to_be_visible()
             page.reload()
+            expect(page.locator(".result")).to_have_count(0)
+            page.locator("#plans").get_by_role(
+                "button", name="Jaipur", exact=False
+            ).click()
             expect(page.get_by_text("ITINERARY / REVISION 2")).to_be_visible(
                 timeout=45000
             )

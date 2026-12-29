@@ -4,6 +4,10 @@ TOURISM = "https://www.tourism.rajasthan.gov.in/jaipur.html"
 PORTAL = "https://obms-tourist.rajasthan.gov.in/place-details/"
 INDIA = "https://www.incredibleindia.gov.in/en/rajasthan/jaipur/"
 EXTRA = [
+    ("bapu", "Bapu Bazaar", "Heritage", 90, 150),
+    ("birla", "Birla Mandir", "Heritage", 60, 100),
+    ("centralpark", "Central Park", "Outdoors", 65, 100),
+    ("galtaji", "Galtaji temple complex", "Heritage", 105, 150),
     ("city-jaipur", "City Palace Museum", "Museums", 120, 700),
     ("jal", "Jal Mahal lakeside viewpoint", "Outdoors", 45, 100),
     ("anokhi", "Anokhi Museum of Hand Printing", "Museums", 75, 300),
@@ -16,6 +20,15 @@ EXTRA = [
     ("gems", "Museum of Gem and Jewellery", "Museums", 75, 400),
 ]
 POINTS = {
+    "jal": [26.9517, 75.8424],
+    "gaitor": [26.9408, 75.8276],
+    "vidhya": [26.8996, 75.8567],
+    "isarlat": [26.9248, 75.8211],
+    "gems": [26.9166, 75.8236],
+    "bapu": [26.9162, 75.8246],
+    "birla": [26.8922, 75.8155],
+    "centralpark": [26.8990, 75.8109],
+    "galtaji": [26.9223, 75.8584],
     "jantar": [26.92472, 75.82444],
     "ram": [26.91528, 75.81869],
     "city-jaipur": [26.9255, 75.8236],
@@ -34,6 +47,8 @@ HOURS = {
     "anokhi": (630, 1020, "https://www.anokhimuseum.com/opening-times/"),
 }
 LINKS = {
+    "bapu": INDIA + "a-city-of-creativity-and-tradition",
+    "birla": "https://www.tourism.rajasthan.gov.in/birla-temple.html",
     "sisodia": PORTAL + "Sisodia-Rani-Bagh",
     "vidhya": PORTAL + "Vidhyadhar-Garden",
     "isarlat": PORTAL + "isarlat",
@@ -41,6 +56,22 @@ LINKS = {
 }
 # Place, neighbourhood, proposed activity
 NOTES = {
+    "bapu": (
+        "Old City",
+        "Browse printed textiles and footwear in the bazaar lanes. Keep shopping outside the visit allowance.",
+    ),
+    "birla": (
+        "Moti Dungri",
+        "Look for the details carved in white marble. Confirm current worship and visitor hours.",
+    ),
+    "centralpark": (
+        "C Scheme",
+        "Use the shaded paths for a morning walk before the museums open.",
+    ),
+    "galtaji": (
+        "East Jaipur",
+        "Allow time for the approach and follow visitor guidance near the temple tanks.",
+    ),
     "hawa": (
         "Old City",
         "Look up at the honeycomb façade from across the street. Inside, compare the view from the lattice windows with the busy bazaar below.",
@@ -119,7 +150,9 @@ def enrich(place):
         place["hours_source"] = place["source"]
     if key in {"city-jaipur", "nahar", "isarlat", "gaitor", "stepwell"}:
         place["tags"].append("Architecture")
-    if key in {"sisodia", "vidhya"}:
+    if key in {"birla", "galtaji"}:
+        place["tags"].extend(["Spiritual", "Architecture"])
+    if key in {"sisodia", "vidhya", "centralpark"}:
         place["tags"].append("Gardens")
     if key == "jal":
         place["tags"].append("Waterfront")
