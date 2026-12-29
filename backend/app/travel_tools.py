@@ -1,15 +1,17 @@
 """Read-only MCP tools for the worldwide city-break planner."""
 
 from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
 from itertools import pairwise
 from math import ceil
+from time import monotonic
 from typing import Annotated, Any, Literal
 
 import httpx
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field, model_validator
 
-from app import jaipur, kolkata, mumbai
+from app import guides, jaipur, kolkata, mumbai
 from app.alternatives import (
     generate,
     local_choices,
@@ -145,15 +147,14 @@ class Brief(BaseModel, extra="forbid"):
     taxi: int | None = Field(default=None, ge=0, le=10000)
 
 
-@mcp.tool()
-def research_places(city: City, location_id: int | None = None) -> dict[str, Any]:
-    """List sourced attractions and estimated planning allowances."""
+@lru_cache(maxsize=192)
+def guide_catalog(city, location_id, _cache_bucket):
     if location_id:
         row = resolve(location_id)
         if city != label(row):
             return {"places": [], "error": "city_mismatch"}
         if location_id == 1275339 and row.get("country_code") == "IN":
-            return mumbai.catalog()
+            return research_places("Mumbai")
         if (
             row.get("country_code") == "IN"
             and row["name"] in PLACES
@@ -162,9 +163,27 @@ def research_places(city: City, location_id: int | None = None) -> dict[str, Any
         ):
             return research_places(row["name"])
         return {
-            "places": nearby(location_id),
+            "places": guides.supplement(
+                row["name"],
+                row["latitude"],
+                row["longitude"],
+                nearby(location_id),
+                guide_first=True,
+            ),
             "source": f"https://www.geonames.org/{location_id}/",
         }
+    catalog = curated(city)
+    catalog["places"] = guides.supplement(city, *COORDS[city], catalog["places"])
+    return catalog
+
+
+@mcp.tool()
+def research_places(city: City, location_id: int | None = None) -> dict[str, Any]:
+    """List sourced attractions and estimated planning allowances."""
+    return guide_catalog(city, location_id, int(monotonic() / guides.CACHE_SECONDS))
+
+
+def curated(city):
     if city == "Mumbai":
         return mumbai.catalog()
     if city == "Kolkata":

@@ -40,6 +40,7 @@ def run():
     os.environ.update(
         WAYMARK_DATABASE_URL=dsn,
         WAYMARK_PROVIDER="disabled",
+        WAYMARK_GUIDE_LOOKUP="0",
         GOOGLE_ROUTES_API_KEY="",
         WAYMARK_SECURE_COOKIE="0",
     )

@@ -26,7 +26,10 @@ from app.errors import ServiceError
 async def connect_travel():
     params = StdioServerParameters(
         command=sys.executable,
-        env={"GOOGLE_ROUTES_API_KEY": os.getenv("GOOGLE_ROUTES_API_KEY", "")},
+        env={
+            "GOOGLE_ROUTES_API_KEY": os.getenv("GOOGLE_ROUTES_API_KEY", ""),
+            "WAYMARK_GUIDE_LOOKUP": os.getenv("WAYMARK_GUIDE_LOOKUP", "1"),
+        },
         args=["-m", "app.travel_tools"],
     )
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
@@ -95,7 +98,8 @@ def trip_graph(client, planner, saver):
     def rank(prompt, ordered):
         if not ordered:
             return [], "personal stops only"
-        ids = [place["id"] for place in ordered]
+        # Keep the model prompt bounded. Every verified candidate still reaches scheduling.
+        ids = [place["id"] for place in ordered[:24]]
         result, mode = planner.choose(
             Ranking(order=ids),
             prompt
@@ -117,7 +121,7 @@ def trip_graph(client, planner, saver):
                         )
                         if k in p
                     }
-                    for p in ordered
+                    for p in ordered[:24]
                 ]
             ),
             lambda value: (
@@ -125,7 +129,9 @@ def trip_graph(client, planner, saver):
                 and set(value.order) <= set(ids)
             ),
         )
-        return result.order + [key for key in ids if key not in result.order], mode
+        return result.order + [
+            p["id"] for p in ordered if p["id"] not in result.order
+        ], mode
 
     def research(state):
         brief = state["brief"]

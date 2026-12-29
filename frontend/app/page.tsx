@@ -1,6 +1,7 @@
 "use client";
 import { FormEvent, useRef, useEffect, useState } from "react";
 
+import { Itinerary } from "./itinerary";
 import { Explore, Credits } from "./explore";
 import {
   MapPin,
@@ -15,14 +16,7 @@ import {
   Plane,
 } from "lucide-react";
 
-import {
-  Stays,
-  JourneySummary,
-  DayTravel,
-  journeyEvents,
-  duration,
-  stopTip,
-} from "./journey";
+import { Stays, JourneySummary, duration } from "./journey";
 type Brief = {
   refresh_revision?: number;
   origin?: { city: string; location_id?: number; country?: string };
@@ -48,7 +42,6 @@ type Brief = {
 import {
   Converter,
   Options,
-  Transfer,
   interests,
   inr as currency,
   type Route,
@@ -928,6 +921,9 @@ export default function Home() {
             {current.brief.city} in {current.brief.days}{" "}
             {current.brief.days === 1 ? "day" : "days"}
           </h2>
+          <a className="timelineJump" href="#itinerary">
+            View day-by-day itinerary <ArrowRight size={16} />
+          </a>
           {current.options?.length ? (
             <Options
               routes={current.options}
@@ -1023,190 +1019,18 @@ export default function Home() {
             venue hours and holiday closures before leaving. Refreshing rebuilds
             the options using available forecasts and travel data.
           </p>
-          {current.brief.days > 1 && (
-            <div className="daylinks">
-              {Array.from({ length: current.brief.days }, (_, i) => (
-                <a key={i} href={"#day-" + i}>
-                  Day {i + 1}
-                </a>
-              ))}
-            </div>
-          )}
-          {Array.from({ length: current.brief.days }, (_, i) => {
-            const date = dayDate(current.brief.start, i);
-            const stops = (route ?? current.schedule).stops.filter(
-              (p) => p.day === i,
-            );
-            const dayPlan = journeyEvents(
-              route?.journey,
-              date,
-              current.brief.start,
-              dayDate(current.brief.start, current.brief.days - 1),
-            );
-            const areas = Array.from(
-              new Set(stops.map((s) => s.area).filter(Boolean)),
-            );
-            const visits = stops.reduce((n, s) => n + s.end - s.start, 0);
-            const transit = stops.reduce(
-              (n, s) => n + (s.leg?.minutes ?? 0),
-              0,
-            );
-            const spend = stops.reduce(
-              (n, s) => n + s.allowance + (s.leg?.cost ?? 0),
-              0,
-            );
-            return (
-              <section key={date} id={"day-" + i} className="tripday">
-                <div className="dayhead">
-                  <small>
-                    Day {i + 1} ·{" "}
-                    {new Date(date + "T12:00:00").toLocaleDateString("en-GB", {
-                      weekday: "long",
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })}
-                  </small>
-                  <h3>
-                    {dayPlan.title ||
-                      areas.join(" / ") ||
-                      stops[0]?.name ||
-                      "Free day"}
-                  </h3>
-                  {dayPlan.title && stops.length > 0 && (
-                    <p>{areas.join(" / ") || stops[0]?.name}</p>
-                  )}
-                  {stops.length > 0 && (
-                    <p>
-                      {stops.length} {stops.length === 1 ? "visit" : "visits"} ·{" "}
-                      {duration(visits)} exploring{" "}
-                      {transit > 0 && <> · {duration(transit)} in transit</>} ·{" "}
-                      {currency(spend)} est.
-                    </p>
-                  )}
-                </div>
-                {current.forecast.rain?.[date] != null && (
-                  <p>
-                    Rain probability {current.forecast.rain[date]}% ·{" "}
-                    {current.forecast.rain[date] >= 60
-                      ? "Pack a rain layer and keep outdoor plans flexible."
-                      : "Check the hourly forecast before heading out."}
-                  </p>
-                )}
-                <DayTravel events={dayPlan.before} />
-                {stops.length
-                  ? stops.map((s, i) => (
-                      <div key={s.id}>
-                        {i > 0 && (
-                          <Transfer
-                            from={stops[i - 1]}
-                            to={s}
-                            city={current.brief.city}
-                          />
-                        )}
-                        {s.lunch != null && (
-                          <div className="meal">
-                            {time(s.lunch)} – {time(s.lunch + 45)} · Lunch near{" "}
-                            {s.name}{" "}
-                            <a
-                              target="_blank"
-                              rel="noreferrer"
-                              href={
-                                "https://www.google.com/maps/search/?api=1&query=" +
-                                encodeURIComponent(
-                                  "restaurants near " +
-                                    s.name +
-                                    ", " +
-                                    current.brief.city,
-                                )
-                              }
-                            >
-                              Find food nearby ↗
-                            </a>
-                          </div>
-                        )}
-                        <div className="stop">
-                          <time>
-                            {time(s.start)}–{time(s.end)}
-                            <b className="duration">
-                              {duration(s.end - s.start)}
-                            </b>
-                          </time>
-                          <strong>
-                            {s.required && "★ "}
-                            {s.source ? (
-                              <a
-                                href={s.source}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {s.name} ↗
-                              </a>
-                            ) : (
-                              s.name
-                            )}
-                            <div className="tip">
-                              {stopTip(s, current.forecast.rain?.[date])}
-                            </div>
-                            {s.visit_hours && s.hours_source && (
-                              <div>
-                                <a
-                                  className="maplink"
-                                  href={s.hours_source}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  Published hours {time(s.visit_hours[0])}–
-                                  {time(s.visit_hours[1])} ↗
-                                </a>
-                              </div>
-                            )}
-                            <a
-                              className="maplink"
-                              target="_blank"
-                              rel="noreferrer"
-                              href={
-                                "https://www.google.com/maps/search/?api=1&query=" +
-                                encodeURIComponent(
-                                  s.name + ", " + current.brief.city,
-                                )
-                              }
-                            >
-                              View on map ↗
-                            </a>
-                            {!s.required && (
-                              <button
-                                className="maplink"
-                                disabled={busy}
-                                onClick={() =>
-                                  revise({
-                                    skip: [...(current.brief.skip ?? []), s.id],
-                                  })
-                                }
-                              >
-                                Replace stop
-                              </button>
-                            )}
-                            {s.km != null && (
-                              <div className="distance">
-                                {s.km} km from centre
-                              </div>
-                            )}
-                          </strong>
-                          <span>{currency(s.allowance)}</span>
-                        </div>
-                      </div>
-                    ))
-                  : !dayPlan.title && (
-                      <p>
-                        Free time. No additional stop fits the catalog, opening
-                        hours and budget.
-                      </p>
-                    )}
-                <DayTravel events={dayPlan.after} />
-              </section>
-            );
-          })}
+          <Itinerary
+            stops={(route ?? current.schedule).stops}
+            journey={route?.journey}
+            start={current.brief.start}
+            days={current.brief.days}
+            city={current.brief.city}
+            rain={current.forecast.rain}
+            busy={busy}
+            replace={(id) =>
+              revise({ skip: [...(current.brief.skip ?? []), id] })
+            }
+          />
           {chosen === (current.selected ?? 0) && current.changes.length > 0 && (
             <>
               <h3>What changed</h3>

@@ -8,6 +8,16 @@ from app.travel_tools import Brief, schedule_visits, validate_itinerary
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def offline_guide_fixture(monkeypatch):
+    from app.travel_tools import guide_catalog
+
+    monkeypatch.setenv("WAYMARK_GUIDE_LOOKUP", "0")
+    guide_catalog.cache_clear()
+    yield
+    guide_catalog.cache_clear()
+
+
 def test_published_venue_window_and_transfer_conflicts():
     brief = Brief(
         city="Udaipur",
@@ -482,3 +492,85 @@ def test_overnight_journey_budgets_only_nights_at_destination(monkeypatch):
     revised_train = next(j for j in journeys(brief, COORDS) if j["mode"] == "Train")
     assert "T08:00" in revised_train["leave"]
     assert "T20:00" in revised_train["return_arrive"]
+
+
+def test_wikivoyage_extends_unfeatured_destination(monkeypatch):
+    from app import guides
+    from app.travel_tools import research_places
+
+    def entry(name, lat=50.1):
+        return f'<bdi class="vcard"><span class="listing-coordinates"><abbr class="latitude">{lat}</abbr><abbr class="longitude">14.4</abbr></span><span id="{name.replace(" ", "_")}" class="fn org listing-name"><a>{name}</a></span></bdi>'
+
+    def guide(name):
+        if name == "Example City":
+            return {
+                "title": name,
+                "text": '<h2 id="See">See</h2><a href="/wiki/Example_City/Old_Town">Old Town</a>',
+            }
+        if name == "Example_City/Old_Town":
+            return {
+                "title": "Example City/Old Town",
+                "text": '<h2 id="See">See</h2>'
+                + entry("City Museum")
+                + entry("Ruins", 2)
+                + entry("Example Guest House")
+                + '<h2 id="Eat">Eat</h2>'
+                + entry("Restaurant"),
+            }
+        return None
+
+    monkeypatch.setenv("WAYMARK_GUIDE_LOOKUP", "1")
+    monkeypatch.setattr(guides, "fetch", guide)
+    monkeypatch.setattr("app.travel_tools.nearby", lambda _: [])
+    monkeypatch.setattr(
+        "app.travel_tools.resolve",
+        lambda _: {
+            "name": "Example City",
+            "latitude": 50.1,
+            "longitude": 14.4,
+            "country": "Czechia",
+            "country_code": "CZ",
+        },
+    )
+    guides._guide.cache_clear()
+    try:
+        catalog = research_places("Example City, Czechia", 123)["places"]
+        assert [p["name"] for p in catalog] == ["City Museum"]
+        assert catalog[0]["interest"] == "Museums"
+        assert catalog[0]["source"].endswith("/Example_City/Old_Town#City_Museum")
+        assert catalog[0]["coords"] == [50.1, 14.4]
+        assert catalog[0]["guide"]
+        assert not catalog[0].get("hours_source")
+    finally:
+        guides._guide.cache_clear()
+
+
+def test_balanced_targets_full_sightseeing_days():
+    from app.alternatives import generate
+
+    brief = Brief(
+        city="Kolkata",
+        start="2030-01-05",
+        days=7,
+        arrival=9,
+        budget=10000,
+        interests=["Museums"],
+    )
+    places = [
+        {
+            "id": str(i),
+            "name": f"Museum {i}",
+            "interest": "Museums",
+            "minutes": 90,
+            "allowance": 100,
+            "area": f"District {i // 4}",
+            "coords": [22.55 + (i // 4) * 0.005, 88.34],
+        }
+        for i in range(28)
+    ]
+    plan = generate(brief, places, [p["id"] for p in places], {})[0]
+    assert plan["profile"] == "Balanced"
+    times = [
+        sum(p["minutes"] for p in plan["stops"] if p["day"] == i) for i in range(7)
+    ]
+    assert all(300 <= minutes <= 360 for minutes in times)

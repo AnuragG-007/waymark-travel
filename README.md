@@ -65,6 +65,12 @@ Plan worldwide searches populated places via Open-Meteo geocoding. The city name
 
 The compressed backend/app/sights.tsv.gz index is adapted from the [GeoNames worldwide extract](https://download.geonames.org/export/dump/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It retains ID, name, latitude, longitude, feature code and country for selected museums, parks, gardens, monuments, historic sites, temples, beaches and other sightseeing features. The place index contains 192,609 records. The five featured and legacy Indian city shortcuts use separate curated schedules.
 
+## Wikivoyage place discovery
+
+The research MCP tool can add up to 36 source-linked candidates from curated records, the local GeoNames index and [Wikivoyage city guides](https://en.wikivoyage.org/wiki/Main_Page). The public [MediaWiki API](https://www.mediawiki.org/wiki/API:Parsing_wikitext) requires no API key. Waymark reads named listings from **See** and **Do**, checks coordinates within 25 km, fetches up to three district guides when needed, deduplicates names, and caches the catalog in memory for 30-minute periods. It uses only the destination name in the guide request. Listings are adapted from linked guide articles under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Set WAYMARK_GUIDE_LOOKUP=0 for offline development or to disable the extra lookup. A guide timeout falls back to available local data.
+
+The LLM ranks sourced IDs. It does not supply places, opening hours, prices or travel distances. Guide listing hours remain unknown unless a separate published source is recorded. The Balanced planner aims for roughly 300–360 minutes of visits on full sightseeing days. Short travel windows, closures, limited coverage and tight budgets can shorten the day. Visit durations, lunch and transfers are shown separately. The daily timeline links to a Maps route in stop order and splits days with more than five stops to support mobile waypoint limits.
+
 ## Local rides and accommodation
 
 When coordinates are known the transit allowance defaults to INR 10 plus INR 3 per estimated road kilometre, rounded up. Explicit per-ride inputs override the model. Each link shows an alternative for comparison. Only the highlighted transfer counts towards the schedule and total. Map points are approximate and local fares are illustrative. For multi-day trips the hotel search uses the first or last sightseeing stop with the shortest mean straight-line distance to known daily endpoints. Links let travellers check prices. Kolkata includes three property examples. Rooms and intercity fares require confirmation before booking.
@@ -101,9 +107,9 @@ Run the following from the project root with WAYMARK_TEST_DATABASE_URL set to a 
 
     & .\.venv-verified\Scripts\python.exe backend/evaluate.py
 
-On the local Windows development machine, 20 sequential requests with deterministic ranking and dates outside the forecast window took 215 ms at p50 and 473 ms at p95 (nearest rank, excluding startup and session creation). Seventy-six returned routes passed the benchmark checks for unique stops, daily and journey windows, stored closures, transfer gaps, budget and total reconciliation. Network latency, live providers and cold starts are outside this measurement.
+On the local Windows development machine, 20 sequential requests with deterministic ranking and dates outside the forecast window took 327 ms at p50 and 479 ms at p95 (nearest rank, excluding startup and session creation). Seventy-six returned routes passed the benchmark checks for unique stops, daily and journey windows, stored closures, transfer gaps, budget and total reconciliation. Network latency, live providers, Wikivoyage and cold starts are outside this measurement.
 
-The ten hand-labelled city/interest pairs in the script cover five curated cities. Hit@3 counts queries with at least one relevant sight in the first three. Macro recall@3 averages the proportion of labelled sights found per query. Candidate ranking scored 10/10 hits and 79.5% recall. Chronological sightseeing order scored 10/10 hits and 70.2% recall. These development examples were used for tuning. They measure internal relevance and consistency, with no claims about worldwide accuracy, ticket prices or visitor satisfaction.
+The ten hand-labelled city/interest pairs in the script cover five curated cities. Hit@3 counts queries with at least one relevant sight in the first three. Macro recall@3 averages the proportion of labelled sights found per query. Candidate ranking scored 10/10 hits and 79.5% recall. Chronological sightseeing order scored 10/10 hits and 70.8% recall. These development examples were used for tuning. They measure internal relevance and consistency, with no claims about worldwide accuracy, ticket prices or visitor satisfaction.
 
 ## Verification
 

@@ -272,3 +272,65 @@ fieldset .primary{grid-column:1/-1}
 .travelDay li { padding: 12px 16px; border-left: 3px solid #669689; background: #eaf3ee; border-radius: 0 12px 12px 0; }
 .travelDay time { display: inline-block; margin-left: 12px; color: #355f54; font-size: 14px; }
 .result .travelDay p { margin: 5px 0 0; font-size: 14px; }
+
+/* The itinerary keeps the existing Waymark palette and uses a route timeline. */
+.itineraryWorkspace { margin: 28px 0; }
+.itineraryTitle { height: auto; display: flex; justify-content: space-between; align-items: end; gap: 18px; flex-wrap: wrap; margin-bottom: 18px; }
+.itineraryTitle small { gap: 8px; color: #42665d; font-size: 12px; letter-spacing: .06em; }
+.result .itineraryTitle h3 { margin: 5px 0 0; color: #143f37; font: clamp(31px,4vw,49px)/1.03 Display; }
+.itineraryTitle > span { color: #42665d; font-size: 14px; font-weight: 700; }
+.dayLayout { display: grid; grid-template-columns: minmax(145px, 190px) minmax(0, 1fr); align-items: start; gap: 22px; }
+.dayNavigation { position: sticky; top: 14px; display: grid; gap: 7px; background: #f4f7f1; padding: 9px; border: 1px solid #dce9df; border-radius: 19px; }
+.dayNavigation a { display: flex; gap: 9px; align-items: center; min-width: 0; padding: 9px 7px; border-radius: 10px; text-decoration: none; color: #1b4e43; }
+.dayNavigation a:hover, .dayNavigation a:focus-visible { background: #dcece0; }
+.dayNumber { flex: 0 0 31px; height: 31px; display: grid; place-items: center; border-radius: 9px; background: #e0ebe0; font-size: 12px; font-weight: 800; }
+.dayNavCopy { min-width: 0; display: grid; gap: 2px; font-size: 13px; }
+.dayNavCopy > span { color: #547169; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dayDeck { display: grid; min-width: 0; gap: 24px; }
+.dayDeck .tripday { margin: 0; border: 1px solid #dce7dd; border-radius: 23px; background: #fcfdf9; overflow: hidden; }
+.dayDeck .dayhead { padding: 22px; border-radius: 0; color: #fff; background: linear-gradient(120deg,#143e38,#246658); }
+.dayDeck .dayhead small { color: #ffe1a0; }
+.dayCaption { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.dayCaption > div:first-child { min-width: 0; }
+.result .dayCaption h3 { max-width: 650px; color: #fff; }
+.dayMapLinks { display: flex; gap: 6px; flex-wrap: wrap; }
+.dayMapLinks a { display: inline-flex; gap: 6px; align-items: center; padding: 8px 11px; border: 1px solid #a9d1c3; border-radius: 12px; font-size: 12px; color: #fff; text-decoration: none; }
+.dayMapLinks a:hover { background: #ffffff22; }
+.dayStats { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 15px; margin-top: 14px; font-size: 13px; color: #ecfaf3; }
+.dayStats span { display: inline-flex; align-items: center; gap: 5px; }
+.dayStrip { margin-top: 17px; }
+.dayTrack { height: 8px; overflow: hidden; position: relative; border-radius: 8px; background: #fff3; }
+.visitBlock { background: #f6cc7b; border-radius: 4px; height: 100%; position: absolute; top: 0; }
+.dayTicks { display: flex; justify-content: space-between; margin-top: 5px; color: #e1f3e9; font-size: 11px; }
+.dayBody { padding: 6px 20px 20px; min-width: 0; }
+.timelineRail { position: relative; margin-top: 14px; padding-left: 38px; }
+.timelineRail::before { content: ""; position: absolute; left: 13px; top: 20px; bottom: 34px; border-left: 2px solid #a5c6b6; }
+.timelineStop { position: relative; margin-bottom: 9px; }
+.timelineMarker { position: absolute; left: -38px; top: 16px; width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid #f4f7f1; border-radius: 50%; background: #235a4d; color: white; font-size: 12px; font-weight: 800; }
+.timelineCard { background: white; border: 1px solid #e0e9df; border-radius: 15px; padding: 14px 16px; overflow-wrap: anywhere; }
+.timelineMeta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; color: #285e51; font-weight: 750; font-size: 13px; }
+.timelineMeta > span { display: inline-flex; gap: 5px; align-items: center; }
+.stopPrice { padding: 4px 8px; border-radius: 7px; background: #f9f0dc; color: #644a24; }
+.timelineCard small { margin-top: 9px; color: #547169; letter-spacing: .02em; text-transform: none; }
+.timelineCard h4 { margin: 3px 0 0; color: #183f36; font-size: clamp(17px,2vw,22px); }
+.result .timelineCard p { margin-top: 6px; font-size: 14px; line-height: 1.55; }
+.timelineActions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-top: 11px; }
+.timelineActions a, .timelineActions button { display: inline-flex; align-items: center; gap: 4px; color: #145a4e; font-weight: 700; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+.timelineActions button:disabled { opacity: .6; }
+.timelineMeal { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin: 4px 0 10px; color:#674c27; background:#fbf1dc; border-radius: 9px; padding: 8px 10px; font-size: 13px; }
+.timelineMeal a { display: inline-flex; align-items:center; gap:3px; text-decoration:underline; }
+.timelineRail .rideOptions { margin-left:0; gap: 8px; }
+@media(max-width: 760px) {
+  .dayLayout { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .dayNavigation { position: static; display: flex; overflow-x: auto; gap: 3px; }
+  .dayNavigation a { flex: 0 0 140px; }
+  .dayDeck .dayhead { padding: 15px; }
+  .dayBody { padding: 4px 10px 12px; }
+  .timelineRail { padding-left: 26px; }
+  .timelineRail::before { left: 9px; }
+  .timelineMarker { left: -25px; width: 20px; height: 20px; font-size: 10px; }
+  .timelineCard { padding: 11px; }
+}
+.timelineJump { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 13px; border-radius: 20px; background: #e7f0e9; color: #1c5548; font-size: 14px; font-weight: 750; }
+.timelineJump:hover { background: #dcece0; }
+.itineraryWorkspace { scroll-margin-top: 20px; }

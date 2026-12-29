@@ -11,6 +11,7 @@ type Leg = {
   break: number;
 };
 export type Stop = {
+  guide?: boolean;
   rides?: Pick<Leg, "mode" | "minutes" | "cost">[];
   area?: string;
   tip?: string;

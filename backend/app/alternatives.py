@@ -7,7 +7,7 @@ from math import ceil
 from app.world import distance
 
 PROFILES = {
-    "Balanced": ("auto", 4, "Mix your interests and keep nearby stops together."),
+    "Balanced": ("auto", 5, "Aim for a full sightseeing day and group nearby stops."),
     "Spend less": (
         "transit",
         3,
@@ -185,14 +185,18 @@ def score(days, brief, profile, rain, ranks, journey):
             if journey
             else ((brief.arrival if i == 0 else 9) * 60, 1080)
         )
-        value += 45
+        value += 75
         if end - start >= 300:
-            value += 65 * (len(day) >= 2) + 35 * (len(day) >= 3)
-        target = min(300, (end - start) * 0.65)
+            value += 130 * (len(day) >= 2) + 35 * (len(day) >= 3)
+        # Aim for 5–6 hours on full days while reserving time for lunch and rides.
+        target = min(330, max(0, end - start - 90))
         visit_minutes = sum(p["minutes"] for p in day)
-        value += min(visit_minutes, target) * (
-            0.06 if profile == "Spend less" else 0.21
-        )
+        productive = min(visit_minutes, target)
+        if profile == "Balanced":
+            value += 0.65 * productive + 0.4 * min(180, productive)
+            value -= max(0, visit_minutes - 360) * 1.5
+        else:
+            value += 0.35 * productive
         areas = {p["area"] for p in day if p.get("area")}
         value -= max(0, len(areas) - 1) * 22
         for left, right in itertools.pairwise(day):
