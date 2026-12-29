@@ -1,0 +1,371 @@
+import os
+from uuid import uuid4
+
+import pytest
+from app.api import app
+from app.db.migrate import migrate
+from app.travel_tools import Brief, schedule_visits, validate_itinerary
+from fastapi.testclient import TestClient
+
+
+def test_published_venue_window_and_transfer_conflicts():
+    brief = Brief(
+        city="Udaipur",
+        start="2030-01-01",
+        days=1,
+        arrival=8,
+        budget=1800,
+        interest="Heritage",
+    )
+    stops = schedule_visits(brief, ["palace", "pichola"])["stops"]
+    assert stops[0]["start"] == 9 * 60 + 30
+    assert validate_itinerary(brief, stops)["valid"]
+    stops[0]["start"] = 8 * 60
+    stops[1]["start"] = stops[0]["end"]
+    problems = validate_itinerary(brief, stops)["problems"]
+    assert "Visit conflicts with published venue hours" in problems
+    assert "Visit conflicts with daily time window" in problems
+
+
+def test_no_feasible_visit():
+    brief = Brief(
+        city="Jaipur",
+        start="2030-01-01",
+        days=1,
+        arrival=20,
+        budget=0,
+        interest="Museums",
+    )
+    plan = schedule_visits(brief, ["albert"], enforce_budget=True)
+    assert plan == {"stops": [], "total": 0}
+
+
+def test_real_trip_revision_and_private_replay(monkeypatch):
+    url = os.getenv("WAYMARK_TEST_DATABASE_URL") or os.getenv(
+        "CIVICASSIST_TEST_DATABASE_URL"
+    )
+    if not url:
+        pytest.skip("Dedicated PostgreSQL required")
+    monkeypatch.setenv("WAYMARK_DATABASE_URL", url)
+    monkeypatch.setenv("WAYMARK_PROVIDER", "disabled")
+    migrate(url)
+    with TestClient(app, headers={"x-waymark": "1"}) as client:
+        assert client.get("/ready").status_code == 200
+        client.post("/v1/sessions").raise_for_status()
+        assert client.cookies.get("waymark_session")
+        invalid = client.post("/v1/trips", json={"budget": "private-input"})
+        assert invalid.status_code == 422 and "private-input" not in invalid.text
+        body = {
+            "request_id": str(uuid4()),
+            "revision": 0,
+            "city": "Jaipur",
+            "start": "2030-02-01",
+            "days": 2,
+            "arrival": 9,
+            "budget": 1800,
+            "interest": "Heritage",
+        }
+        response = client.post("/v1/trips", json=body)
+        response.raise_for_status()
+        first = response.json()
+        assert first["review"]["valid"] and first["schedule"]["stops"]
+        assert any(
+            "requested a budget-aware revision" in step for step in first["trace"]
+        )
+        assert client.post("/v1/trips", json=body).json() == first
+        changed = body | {"revision": 1, "budget": 300, "arrival": 14}
+        second = client.post("/v1/trips", json=changed).json()
+        assert second["review"]["total"] <= 300 and second["changes"]
+        assert second["revision"] == 2 and client.get("/v1/trips").json()[0] == second
+        assert client.post("/v1/trips", json=body).status_code == 409
+        refresh = changed | {"revision": 2, "refresh_revision": 2}
+        refreshed = client.post("/v1/trips", json=refresh).json()
+        assert refreshed["revision"] == 3
+        assert client.post("/v1/trips", json=refresh).json() == refreshed
+        multi = body | {
+            "request_id": str(uuid4()),
+            "interests": ["Museums", "Heritage"],
+            "budget": 2500,
+        }
+        options = client.post("/v1/trips", json=multi).json()
+        assert len(options["options"]) >= 3
+        path = "/v1/trips/" + multi["request_id"] + "/choice"
+        choice = {"revision": 1, "index": 1}
+        saved = client.post(path, json=choice).json()
+        assert saved["selected"] == 1 and saved["schedule"] == options["options"][1]
+        assert client.get("/v1/trips").json()[0] == saved
+        assert client.post(path, json=choice).status_code == 409
+        client.cookies.clear()
+        assert client.get("/v1/trips").status_code == 401
+        assert client.get("/ready").status_code == 200
+        client.post("/v1/sessions").raise_for_status()
+        assert client.cookies.get("waymark_session")
+        invalid = client.post("/v1/trips", json={"budget": "private-input"})
+        assert invalid.status_code == 422 and "private-input" not in invalid.text
+        assert client.get("/v1/trips").json() == []
+        assert client.post(path, json=choice).status_code == 404
+        assert client.post("/v1/trips", json=changed).status_code == 404
+
+
+def test_world_catalog_and_local_budget(monkeypatch):
+    from app import world
+    from app.travel_tools import research_places
+
+    city = "Paris, France"
+    row = {
+        "name": "Paris",
+        "country": "France",
+        "country_code": "FR",
+        "latitude": 48.85341,
+        "longitude": 2.3488,
+    }
+    monkeypatch.setattr(world, "resolve", lambda _: row)
+    monkeypatch.setattr("app.travel_tools.resolve", lambda _: row)
+    world.nearby.cache_clear()
+    try:
+        catalog = research_places(city, 2988507)["places"]
+        assert catalog and all(
+            p["km"] <= 10 and p["source"].startswith("https://www.geonames.org/")
+            for p in catalog
+        )
+        brief = Brief(
+            city=city,
+            location_id=2988507,
+            start="2030-01-01",
+            days=2,
+            arrival=11,
+            budget=800,
+            interest="Museums",
+        )
+        schedule = schedule_visits(brief, [p["id"] for p in catalog], True)
+        assert schedule["stops"] and schedule["total"] <= 800
+        assert validate_itinerary(brief, schedule["stops"])["valid"]
+        assert research_places("Wrong city", 2988507)["error"] == "city_mismatch"
+    finally:
+        world.nearby.cache_clear()
+
+
+def test_compare_required_and_costs():
+    from app.travel_tools import compare_routes, trip_places
+
+    brief = Brief(
+        city="Jaipur",
+        days=2,
+        start="2030-02-01",
+        arrival=9,
+        budget=2500,
+        interests=["Heritage", "Museums", "Gardens"],
+        personal=[{"name": "Lunch with family", "minutes": 60, "allowance": 100}],
+    )
+    order = [p["id"] for p in trip_places(brief) if not p.get("required")]
+    choices = compare_routes(brief, order, {})["options"]
+    assert 3 <= len(choices) <= 4
+    for option in choices:
+        stops = option["stops"]
+        assert sum(p.get("required", False) for p in stops) == 1
+        assert (
+            option["total"]
+            == sum(p["allowance"] for p in stops) + option["transport"]
+            <= 2500
+        )
+        assert validate_itinerary(brief, stops, option["profile"])["valid"]
+    brief.budget = 20
+    assert not compare_routes(brief, order, {})["options"]
+
+
+def test_fx_fallback(monkeypatch):
+    import httpx
+    from app import fx
+
+    monkeypatch.setenv("TWELVE_DATA_API_KEY", "test")
+
+    def get(url, **kwargs):
+        body = (
+            {"code": 429}
+            if "twelvedata" in url
+            else {"base": "INR", "quote": "JPY", "date": "2026-04-01", "rate": 1.5}
+        )
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(fx.httpx, "get", get)
+    monkeypatch.setattr(fx, "_cache", {})
+    assert fx.latest("JPY")["provider"] == "Frankfurter"
+
+
+def test_round_trip_reserves_both_legs_and_excludes_stops():
+    from app.travel_tools import compare_routes, trip_places
+
+    brief = Brief(
+        city="Jaipur",
+        origin={"city": "Udaipur"},
+        start="2030-01-05",
+        days=3,
+        arrival=9,
+        budget=12000,
+        interests=["Museums", "Heritage"],
+        skip=["hawa"],
+    )
+    order = [p["id"] for p in trip_places(brief)]
+    result = compare_routes(brief, order, {})
+    assert result["options"]
+    for option in result["options"]:
+        journey = option["journey"]
+        assert journey["reserve"] == 2 * journey["fare"] + 3 * 500 + 2 * 1500
+        assert (
+            journey["reserve"]
+            + sum(s["allowance"] for s in option["stops"])
+            + option["transport"]
+            == option["total"]
+            <= brief.budget
+        )
+        for stop in option["stops"]:
+            assert stop["id"] != "hawa"
+            start, end = journey["windows"][stop["day"]]
+            assert start <= stop["start"] < stop["end"] <= end
+    brief.budget = 100
+    assert compare_routes(brief, order, {})["error"] == "travel_budget"
+    brief.days = 1
+    brief.origin.city = "Kochi"
+    brief.arrival = 18
+    assert compare_routes(brief, order, {})["error"] == "travel_time"
+
+
+def test_international_time_zones(monkeypatch):
+    from app import journeys
+    from app.travel_tools import COORDS
+
+    monkeypatch.setattr(
+        journeys,
+        "resolve",
+        lambda _: {
+            "name": "Tokyo",
+            "country_code": "JP",
+            "latitude": 35.68,
+            "longitude": 139.7,
+            "timezone": "Asia/Tokyo",
+        },
+    )
+    brief = Brief(
+        city="Tokyo",
+        location_id=1,
+        origin={"city": "Jaipur"},
+        start="2030-01-05",
+        days=5,
+        arrival=9,
+        budget=200000,
+    )
+    flight = journeys.journeys(brief, COORDS)[0]
+    assert flight["mode"] == "Flight"
+    assert flight["leave"].endswith("+05:30") and flight["arrive"].endswith("+09:00")
+    assert flight["windows"][0][0] > 1080 and flight["windows"][-1][1] < 1080
+
+
+def test_optional_transit_quote(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    import httpx
+    from app import journeys
+
+    monkeypatch.setenv("GOOGLE_ROUTES_API_KEY", "test")
+
+    def response(*args, **kwargs):
+        route = {
+            "legs": [
+                {"steps": [{"transitDetails": {"transitLine": {"nameShort": "M1"}}}]}
+            ],
+            "duration": "1200s",
+            "distanceMeters": 5000,
+            "travelAdvisory": {"transitFare": {"currencyCode": "INR", "units": "40"}},
+        }
+        return httpx.Response(
+            200, json={"routes": [route]}, request=httpx.Request("POST", args[0])
+        )
+
+    monkeypatch.setattr(httpx, "post", response)
+    quote = journeys.transit_quote(
+        (0, 0), (1, 1), datetime.now(UTC) + timedelta(days=1)
+    )
+    assert quote["price"] == 40 and quote["minutes"] == 20 and quote["lines"] == ["M1"]
+
+
+def test_jaipur_four_day_plan(monkeypatch):
+    from app.travel_tools import compare_routes, trip_places
+
+    monkeypatch.delenv("GOOGLE_ROUTES_API_KEY", raising=False)
+    monkeypatch.setattr(
+        "app.journeys.resolve",
+        lambda _: {
+            "name": "Nagpur",
+            "admin1": "Maharashtra",
+            "country": "India",
+            "country_code": "IN",
+            "latitude": 21.14631,
+            "longitude": 79.08491,
+            "timezone": "Asia/Kolkata",
+        },
+    )
+    brief = Brief(
+        city="Jaipur",
+        origin={"city": "Nagpur, Maharashtra, India", "location_id": 1262180},
+        days=4,
+        budget=25000,
+        start="2027-01-05",
+        arrival=9,
+        interests=["Heritage", "Museums", "Outdoors"],
+    )
+    places = trip_places(brief)
+    assert len(places) == 16 and all(p["tip"] and p["area"] for p in places)
+    options = compare_routes(brief, [p["id"] for p in places], {})["options"]
+    assert len(options) >= 3
+    balanced = options[0]
+    assert balanced["profile"] == "Balanced"
+    stops = balanced["stops"]
+    assert len({p["id"] for p in stops}) == len(stops)
+    for i in range(4):
+        day = [p for p in stops if p["day"] == i]
+        assert day
+        if i in (1, 2):
+            assert sum(p["minutes"] for p in day) >= 180
+    assert all(o["total"] <= brief.budget for o in options)
+    for stop in stops:
+        if stop.get("hours_source"):
+            opening, closing = stop["visit_hours"]
+            assert opening <= stop["start"] < stop["end"] <= closing
+
+
+def test_anokhi_closures():
+    from datetime import date
+
+    from app.alternatives import visiting_hours
+    from app.travel_tools import research_places
+
+    museum = next(p for p in research_places("Jaipur")["places"] if p["id"] == "anokhi")
+    assert visiting_hours(museum, date(2027, 1, 4)) == (0, 0)
+    assert visiting_hours(museum, date(2027, 1, 3)) == (660, 990)
+    assert visiting_hours(museum, date(2027, 6, 2)) == (0, 0)
+    assert visiting_hours(museum, date(2027, 1, 5)) == (630, 1020)
+
+
+def test_return_transit_priced_separately(monkeypatch):
+    from app.journeys import journeys
+    from app.travel_tools import COORDS
+
+    def quote(start, end, when, *, arrive_by=False):
+        if arrive_by:
+            assert start == COORDS["Jaipur"] and when.hour == 22
+            return {"price": 520, "minutes": 260}
+        return {"price": 400, "minutes": 230}
+
+    monkeypatch.setattr("app.journeys.transit_quote", quote)
+    brief = Brief(
+        city="Jaipur",
+        origin={"city": "Udaipur"},
+        days=3,
+        budget=15000,
+        start="2030-01-05",
+        arrival=9,
+    )
+    route = next(j for j in journeys(brief, COORDS) if j["quote"])
+    assert route["reserve"] == 920 + route["meals"] + route["stay"]
+    assert "T17:40" in route["return_depart"]
+    assert route["windows"][-1][1] == 1015
