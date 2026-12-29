@@ -48,7 +48,6 @@ import {
   type Stop,
 } from "./routes";
 type Trip = {
-  live_quote_search?: boolean;
   options?: Route[];
   selected?: number;
   id: string;
@@ -996,7 +995,6 @@ export default function Home() {
                 revision={current.revision}
                 index={chosen}
                 kind="flights"
-                enabled={!!current.live_quote_search}
               />
             )}
           {route && (route.journey?.nights ?? current.brief.days - 1) > 0 && (
@@ -1018,7 +1016,6 @@ export default function Home() {
               revision={current.revision}
               index={chosen}
               kind="stays"
-              enabled={!!current.live_quote_search}
             />
           )}
           <Converter

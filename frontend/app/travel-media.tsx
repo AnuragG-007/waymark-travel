@@ -142,40 +142,38 @@ export function TripCover({
   );
 }
 
-type Quote = {
-  name: string;
-  amount: string;
-  currency: string;
-  details: string;
-  expires?: string | null;
-};
-type QuoteResult = {
+type Estimate = {
   status: string;
-  offers: Quote[];
-  live: boolean;
-  checked?: string;
+  low?: number;
+  high?: number;
+  basis?: number;
+  nights?: number;
+  source?: string;
 };
+const money = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0,
+});
+
 export function PriceCheck({
   id,
   revision,
   index,
   kind,
-  enabled,
 }: {
   id: string;
   revision: number;
   index: number;
   kind: "flights" | "stays";
-  enabled: boolean;
 }) {
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<QuoteResult | null>(null);
-  if (!enabled) return null;
+  const [result, setResult] = useState<Estimate | null>(null);
   async function check() {
     setBusy(true);
     setResult(null);
     try {
-      const response = await fetch("/v1/trips/" + id + "/quotes", {
+      const response = await fetch("/v1/trips/" + id + "/price-estimates", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-waymark": "1" },
         body: JSON.stringify({ kind, index, revision }),
@@ -184,7 +182,7 @@ export function PriceCheck({
       if (!response.ok) throw new Error("request");
       setResult(await response.json());
     } catch {
-      setResult({ status: "unavailable", offers: [], live: false });
+      setResult({ status: "unavailable" });
     } finally {
       setBusy(false);
     }
@@ -200,56 +198,40 @@ export function PriceCheck({
           <Hotel size={16} />
         )}
         {busy
-          ? "Checking availability…"
+          ? "Calculating estimate…"
           : kind === "flights"
-            ? "Check dated flight offers"
-            : "Check dated room offers"}
+            ? "Estimate round-trip airfare"
+            : "Estimate room cost"}
       </button>
       <div aria-live="polite">
-        {result?.status === "ok" && (
-          <>
-            <p>
-              {result.live
-                ? "Duffel offers · subject to availability and price changes"
-                : "Duffel sandbox · simulated prices"}
-              {result.checked
-                ? " · " + new Date(result.checked).toLocaleTimeString()
-                : ""}
-            </p>
-            {result.offers.map((offer, i) => (
-              <article key={offer.name + i}>
-                <div>
-                  <strong>{offer.name}</strong>
-                  {offer.details && <small>{offer.details}</small>}
-                </div>
-                <div>
-                  <strong>
-                    {new Intl.NumberFormat("en", {
-                      style: "currency",
-                      currency: offer.currency,
-                    }).format(Number(offer.amount))}
-                  </strong>
-                  {offer.expires && (
-                    <small>
-                      Expires {new Date(offer.expires).toLocaleTimeString()}
-                    </small>
-                  )}
-                </div>
-              </article>
-            ))}
-            <p>
-              Amounts are provider totals for one adult. Your itinerary budget
-              still uses your original planning allowances.
-            </p>
-          </>
-        )}
+        {result?.status === "ok" &&
+          result.low != null &&
+          result.high != null && (
+            <>
+              <p>
+                <strong>
+                  {money.format(result.low)}–{money.format(result.high)}
+                </strong>{" "}
+                ·{" "}
+                {kind === "flights"
+                  ? "one adult round trip"
+                  : "one room for " + result.nights + " nights"}
+              </p>
+              <p>
+                {result.source === "gemini"
+                  ? "Gemini-assisted estimate"
+                  : "Waymark estimate"}
+                . Check current prices and book through the links above. Your
+                itinerary budget stays as planned.
+              </p>
+            </>
+          )}
         {result && result.status !== "ok" && (
           <p>
-            {result.status === "no_results"
-              ? "No offers matched these dates and area. Try the booking links."
-              : result.status === "daily_limit"
-                ? "Today’s lookup limit was reached. Try the booking links."
-                : "Price lookup is unavailable. Use the booking links to confirm current prices."}
+            {result.status === "daily_limit"
+              ? "Today’s estimate limit was reached."
+              : "A range is unavailable for this itinerary."}{" "}
+            Use the booking links to check current prices.
           </p>
         )}
       </div>

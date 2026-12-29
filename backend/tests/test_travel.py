@@ -58,6 +58,7 @@ def test_real_trip_revision_and_private_replay(monkeypatch):
         pytest.skip("Dedicated PostgreSQL required")
     monkeypatch.setenv("WAYMARK_DATABASE_URL", url)
     monkeypatch.setenv("WAYMARK_PROVIDER", "disabled")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     migrate(url)
     with TestClient(app, headers={"x-waymark": "1"}) as client:
         assert client.get("/ready").status_code == 200
@@ -78,10 +79,9 @@ def test_real_trip_revision_and_private_replay(monkeypatch):
         response = client.post("/v1/trips", json=body)
         response.raise_for_status()
         first = response.json()
-        quote_url = "/v1/trips/" + first["id"] + "/quotes"
+        quote_url = "/v1/trips/" + first["id"] + "/price-estimates"
         payload = {"revision": 1, "index": 0, "kind": "stays"}
-        monkeypatch.delenv("DUFFEL_ACCESS_TOKEN", raising=False)
-        assert client.post(quote_url, json=payload).json()["status"] == "disabled"
+        assert client.post(quote_url, json=payload).status_code == 422
         cookie = client.cookies.get("waymark_session")
         client.cookies.clear()
         client.post("/v1/sessions").raise_for_status()
@@ -109,6 +109,8 @@ def test_real_trip_revision_and_private_replay(monkeypatch):
         }
         options = client.post("/v1/trips", json=multi).json()
         assert len(options["options"]) >= 3
+        estimate = client.post("/v1/trips/" + options["id"] + "/price-estimates",json=payload)
+        assert estimate.json() == {"status":"ok","low":1125,"high":2025,"basis":1500,"nights":1,"source":"waymark"}
         path = "/v1/trips/" + multi["request_id"] + "/choice"
         choice = {"revision": 1, "index": 1}
         saved = client.post(path, json=choice).json()
@@ -586,49 +588,6 @@ def test_balanced_targets_full_sightseeing_days():
     assert all(300 <= minutes <= 360 for minutes in times)
 
 
-def test_duffel_stays_returns_dated_original_currency():
-    import json
-    from datetime import UTC, datetime, timedelta
-
-    import httpx
-    from app.quotes import stay_offers
-    from app.travel_tools import COORDS
-
-    start = datetime.now(UTC).date() + timedelta(days=5)
-    brief = Brief(city="Jaipur", start=start, days=3, arrival=9, budget=15000)
-
-    def supplier(request):
-        assert request.url.path == "/stays/search"
-        body = json.loads(request.content)["data"]
-        assert body["rooms"] == 1 and body["guests"] == [{"type": "adult"}]
-        assert body["check_in_date"] == str(start)
-        return httpx.Response(
-            200,
-            json={
-                "data": {
-                    "results": [
-                        {
-                            "accommodation": {"name": "Example hotel"},
-                            "cheapest_rate_total_amount": "4332.44",
-                            "cheapest_rate_currency": "INR",
-                        }
-                    ]
-                }
-            },
-        )
-
-    with httpx.Client(transport=httpx.MockTransport(supplier)) as client:
-        offers = stay_offers(
-            client,
-            brief,
-            {"base": {"coords": [26.9, 75.8]}},
-            COORDS,
-            start + timedelta(days=2),
-        )
-    assert offers[0]["amount"] == "4332.44"
-    assert offers[0]["currency"] == "INR"
-
-
 def test_meal_suggestions_are_nearby_deduplicated_and_source_linked():
     from app.guides import nearby_meals
 
@@ -652,68 +611,19 @@ def test_meal_suggestions_are_nearby_deduplicated_and_source_linked():
     assert nearby_meals(entries, [26.9, 75.8], excluded={"near"})[0]["name"] == "Next"
 
 
-def test_duffel_round_trip_marks_sandbox_and_keeps_provider_amount(monkeypatch):
-    from datetime import date
+def test_estimates_use_gemini_only_with_valid_bounded_range():
+    from app.price_estimates import PriceRange, lookup
 
-    from app import quotes
-    from app.journeys import Origin
-    from app.travel_tools import COORDS
+    class FakePlanner:
+        def choose(self, fallback, prompt, valid):
+            assert "8000" in prompt
+            assert not valid(PriceRange(low=1, high=8100))
+            assert not valid(PriceRange(low=8001, high=9000))
+            price = PriceRange(low=7200, high=10500)
+            assert valid(price)
+            return price, "provider"
 
-    def fake_request(client, method, path, **kwargs):
-        if method == "GET":
-            nagpur = kwargs["params"]["query"] == "Nagpur"
-            return [
-                {
-                    "iata_code": "NAG" if nagpur else "JAI",
-                    "iata_country_code": "IN",
-                    "type": "airport",
-                    "latitude": 21.1 if nagpur else 26.84,
-                    "longitude": 79.05 if nagpur else 75.8,
-                }
-            ]
-        legs = kwargs["json"]["data"]["slices"]
-        assert [(leg["origin"], leg["destination"]) for leg in legs] == [
-            ("NAG", "JAI"),
-            ("JAI", "NAG"),
-        ]
-        return {
-            "live_mode": False,
-            "offers": [
-                {
-                    "owner": {"name": "Test Airline"},
-                    "total_amount": "7899.65",
-                    "total_currency": "INR",
-                    "slices": [
-                        {
-                            "segments": [
-                                {
-                                    "origin": {"iata_code": leg["origin"]},
-                                    "destination": {"iata_code": leg["destination"]},
-                                    "departing_at": leg["departure_date"] + "T08:00:00",
-                                    "arriving_at": leg["departure_date"] + "T10:00:00",
-                                }
-                            ]
-                        }
-                        for leg in legs
-                    ],
-                }
-            ],
-        }
-
-    monkeypatch.setattr(quotes, "request", fake_request)
-    monkeypatch.setattr(
-        quotes,
-        "city_data",
-        lambda place, coords: (
-            (21.1, 79.05) if place.city == "Nagpur" else (26.84, 75.8),
-            "IN",
-            None,
-        ),
-    )
-    brief = Brief.model_construct(
-        city="Jaipur", origin=Origin(city="Nagpur"), start=date(2030, 1, 4)
-    )
-    result, live = quotes.flight_offers(None, brief, COORDS, date(2030, 1, 7))
-    assert not live
-    assert result[0]["amount"] == "7899.65"
-    assert "JAI 2030-01-07" in result[0]["details"]
+    brief = Brief(city="Jaipur", start="2030-01-05", arrival=9, days=3, budget=18000)
+    route = {"connections": [{"mode": "Flight", "fare": 4000}]}
+    result = lookup("flights", brief, route, FakePlanner())
+    assert (result["low"], result["high"], result["source"]) == (7200, 10500, "gemini")

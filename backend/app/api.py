@@ -25,7 +25,7 @@ from app.errors import ServiceError
 from app.fx import latest
 from app.http_guard import BrowserAPIGuard
 from app.journeys import city_data
-from app.quotes import lookup, quote_enabled
+from app.price_estimates import lookup
 from app.sessions import failure, health, new_session, owned
 from app.travel_graph import connect_travel, trip_graph
 from app.travel_provider import Planner
@@ -41,6 +41,7 @@ async def lifespan(app):
     async with connect_travel() as client:
         app.state.client = client
         app.state.planner = Planner()
+        app.state.price_planner = Planner(provider="gemini")
         yield
 
 
@@ -133,7 +134,6 @@ def config(tid):
 def present(tid, revision, state):
     return {
         "id": tid,
-        "live_quote_search": quote_enabled(),
         "revision": revision,
         **{k: state[k] for k in ("brief", "forecast", "schedule", "review", "trace")},
         "source": state["catalog"]["source"],
@@ -243,14 +243,14 @@ def choose(tid: UUID, body: Choice, scope: Annotated[tuple, Depends(owned)]):
     return present(tid, row["revision"] + 1, state | update)
 
 
-class QuoteRequest(BaseModel, extra="forbid"):
+class EstimateRequest(BaseModel, extra="forbid"):
     revision: int = Field(ge=1, le=100)
     index: int = Field(ge=0, le=3)
     kind: Literal["flights", "stays"]
 
 
-@app.post("/v1/trips/{tid}/quotes")
-def prices(tid: UUID, body: QuoteRequest, scope: Annotated[tuple, Depends(owned)]):
+@app.post("/v1/trips/{tid}/price-estimates")
+def prices(tid: UUID, body: EstimateRequest, scope: Annotated[tuple, Depends(owned)]):
     db, sid = scope
     row = db.execute(
         "SELECT revision FROM workflow_threads WHERE id=%s AND session_id=%s AND kind='travel'",
@@ -260,8 +260,6 @@ def prices(tid: UUID, body: QuoteRequest, scope: Annotated[tuple, Depends(owned)
         raise ServiceError("trip_not_found", 404)
     if body.revision != row["revision"]:
         raise ServiceError("stale_revision", 409)
-    if not quote_enabled():
-        return {"status": "disabled", "offers": [], "live": False}
     state = graph_for(db).get_state(config(tid)).values
     options = state.get("options", [])
     if body.index >= len(options):
@@ -274,9 +272,12 @@ def prices(tid: UUID, body: QuoteRequest, scope: Annotated[tuple, Depends(owned)
         WHERE waymark_quote_usage.requests < 40 RETURNING requests
         """).fetchone()
     if not reserved:
-        return {"status": "daily_limit", "offers": [], "live": False}
+        return {"status": "daily_limit"}
     return lookup(
-        body.kind, Brief.model_validate(state["brief"]), options[body.index], COORDS
+        body.kind,
+        Brief.model_validate(state["brief"]),
+        options[body.index],
+        app.state.price_planner,
     )
 
 

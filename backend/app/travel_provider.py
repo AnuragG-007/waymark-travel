@@ -9,9 +9,9 @@ logger = logging.getLogger(__name__)
 
 
 class Planner:
-    def __init__(self):
+    def __init__(self, provider=None):
         self.model = None
-        provider = setting("PROVIDER", "groq")
+        provider = provider or setting("PROVIDER", "groq")
         try:
             if provider == "groq" and os.getenv("GROQ_API_KEY"):
                 from langchain_groq import ChatGroq
