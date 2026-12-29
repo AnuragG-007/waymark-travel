@@ -78,6 +78,16 @@ def test_real_trip_revision_and_private_replay(monkeypatch):
         response = client.post("/v1/trips", json=body)
         response.raise_for_status()
         first = response.json()
+        quote_url = "/v1/trips/" + first["id"] + "/quotes"
+        payload = {"revision": 1, "index": 0, "kind": "stays"}
+        monkeypatch.delenv("DUFFEL_ACCESS_TOKEN", raising=False)
+        assert client.post(quote_url, json=payload).json()["status"] == "disabled"
+        cookie = client.cookies.get("waymark_session")
+        client.cookies.clear()
+        client.post("/v1/sessions").raise_for_status()
+        assert client.post(quote_url, json=payload).status_code == 404
+        client.cookies.clear()
+        client.cookies.set("waymark_session", cookie)
         assert first["review"]["valid"] and first["schedule"]["stops"]
         assert any(
             "requested a budget-aware revision" in step for step in first["trace"]
@@ -574,3 +584,136 @@ def test_balanced_targets_full_sightseeing_days():
         sum(p["minutes"] for p in plan["stops"] if p["day"] == i) for i in range(7)
     ]
     assert all(300 <= minutes <= 360 for minutes in times)
+
+
+def test_duffel_stays_returns_dated_original_currency():
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    import httpx
+    from app.quotes import stay_offers
+    from app.travel_tools import COORDS
+
+    start = datetime.now(UTC).date() + timedelta(days=5)
+    brief = Brief(city="Jaipur", start=start, days=3, arrival=9, budget=15000)
+
+    def supplier(request):
+        assert request.url.path == "/stays/search"
+        body = json.loads(request.content)["data"]
+        assert body["rooms"] == 1 and body["guests"] == [{"type": "adult"}]
+        assert body["check_in_date"] == str(start)
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "results": [
+                        {
+                            "accommodation": {"name": "Example hotel"},
+                            "cheapest_rate_total_amount": "4332.44",
+                            "cheapest_rate_currency": "INR",
+                        }
+                    ]
+                }
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(supplier)) as client:
+        offers = stay_offers(
+            client,
+            brief,
+            {"base": {"coords": [26.9, 75.8]}},
+            COORDS,
+            start + timedelta(days=2),
+        )
+    assert offers[0]["amount"] == "4332.44"
+    assert offers[0]["currency"] == "INR"
+
+
+def test_meal_suggestions_are_nearby_deduplicated_and_source_linked():
+    from app.guides import nearby_meals
+
+    entries = [
+        {
+            "name": name,
+            "coords": [lat, 75.8],
+            "source": "https://en.wikivoyage.org/wiki/Jaipur",
+        }
+        for name, lat in [
+            ("Far", 27.5),
+            ("Near", 26.901),
+            ("Near", 26.902),
+            ("Next", 26.905),
+            ("Other", 26.907),
+        ]
+    ]
+    options = nearby_meals(entries, [26.9, 75.8])
+    assert [p["name"] for p in options] == ["Near", "Next"]
+    assert all(p["km"] <= 1.5 and p["guide"] for p in options)
+    assert nearby_meals(entries, [26.9, 75.8], excluded={"near"})[0]["name"] == "Next"
+
+
+def test_duffel_round_trip_marks_sandbox_and_keeps_provider_amount(monkeypatch):
+    from datetime import date
+
+    from app import quotes
+    from app.journeys import Origin
+    from app.travel_tools import COORDS
+
+    def fake_request(client, method, path, **kwargs):
+        if method == "GET":
+            nagpur = kwargs["params"]["query"] == "Nagpur"
+            return [
+                {
+                    "iata_code": "NAG" if nagpur else "JAI",
+                    "iata_country_code": "IN",
+                    "type": "airport",
+                    "latitude": 21.1 if nagpur else 26.84,
+                    "longitude": 79.05 if nagpur else 75.8,
+                }
+            ]
+        legs = kwargs["json"]["data"]["slices"]
+        assert [(leg["origin"], leg["destination"]) for leg in legs] == [
+            ("NAG", "JAI"),
+            ("JAI", "NAG"),
+        ]
+        return {
+            "live_mode": False,
+            "offers": [
+                {
+                    "owner": {"name": "Test Airline"},
+                    "total_amount": "7899.65",
+                    "total_currency": "INR",
+                    "slices": [
+                        {
+                            "segments": [
+                                {
+                                    "origin": {"iata_code": leg["origin"]},
+                                    "destination": {"iata_code": leg["destination"]},
+                                    "departing_at": leg["departure_date"] + "T08:00:00",
+                                    "arriving_at": leg["departure_date"] + "T10:00:00",
+                                }
+                            ]
+                        }
+                        for leg in legs
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(quotes, "request", fake_request)
+    monkeypatch.setattr(
+        quotes,
+        "city_data",
+        lambda place, coords: (
+            (21.1, 79.05) if place.city == "Nagpur" else (26.84, 75.8),
+            "IN",
+            None,
+        ),
+    )
+    brief = Brief.model_construct(
+        city="Jaipur", origin=Origin(city="Nagpur"), start=date(2030, 1, 4)
+    )
+    result, live = quotes.flight_offers(None, brief, COORDS, date(2030, 1, 7))
+    assert not live
+    assert result[0]["amount"] == "7899.65"
+    assert "JAI 2030-01-07" in result[0]["details"]

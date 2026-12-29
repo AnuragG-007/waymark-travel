@@ -12,6 +12,13 @@ type Leg = {
 };
 export type Stop = {
   guide?: boolean;
+  food?: {
+    name: string;
+    coords: number[];
+    source: string;
+    km: number;
+    guide?: boolean;
+  }[];
   rides?: Pick<Leg, "mode" | "minutes" | "cost">[];
   area?: string;
   tip?: string;

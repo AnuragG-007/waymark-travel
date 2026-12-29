@@ -111,6 +111,12 @@ On the local Windows development machine, 20 sequential requests with determinis
 
 The ten hand-labelled city/interest pairs in the script cover five curated cities. Hit@3 counts queries with at least one relevant sight in the first three. Macro recall@3 averages the proportion of labelled sights found per query. Candidate ranking scored 10/10 hits and 79.5% recall. Chronological sightseeing order scored 10/10 hits and 70.8% recall. These development examples were used for tuning. They measure internal relevance and consistency, with no claims about worldwide accuracy, ticket prices or visitor satisfaction.
 
+## Dated price searches
+
+The planner uses existing fare and room allowances unless a traveler explicitly requests current offers. To enable flight and hotel searches, set DUFFEL_ACCESS_TOKEN on the backend. Use a test token for simulated offers or an approved live account for live inventory. Render runs migration 011 at startup. The cap is 40 price searches per database per day. Provider fees can apply. Offers remain in their original currency and are neither stored in the itinerary nor used to change its budget. Departure and booking links remain available. Rail fares still use the official IRCTC search link and the existing model. See [Duffel flight searches](https://duffel.com/docs/api/v2/offer-requests), [stay searches](https://duffel.com/docs/guides/searching-for-stays) and [pricing](https://duffel.com/pricing).
+
+Meal breaks can show up to two named Wikivoyage Eat listings within 1.5 km straight-line of the next stop. Maps links remain for destinations with sparse dining records. Verify the venue hours, menu and walking route. Route scoring prefers indoor and worship visits earlier in the day and parks or waterfront later when time and opening hours permit. Destination imagery uses credited local photos or a licensed Wikimedia Commons image. The loader is a CSS scene and supports reduced motion.
+
 ## Verification
 
 Set WAYMARK_TEST_DATABASE_URL to a dedicated PostgreSQL test database. Run:

@@ -1,6 +1,7 @@
 "use client";
 import { FormEvent, useRef, useEffect, useState } from "react";
 
+import { PlanningScene, PriceCheck, TripCover } from "./travel-media";
 import { Itinerary } from "./itinerary";
 import { Explore, Credits } from "./explore";
 import {
@@ -12,8 +13,6 @@ import {
   Compass,
   ArrowRight,
   X,
-  TrainFront,
-  Plane,
 } from "lucide-react";
 
 import { Stays, JourneySummary, duration } from "./journey";
@@ -49,6 +48,7 @@ import {
   type Stop,
 } from "./routes";
 type Trip = {
+  live_quote_search?: boolean;
   options?: Route[];
   selected?: number;
   id: string;
@@ -885,21 +885,10 @@ export default function Home() {
         )}
         {error && <p role="alert">{error}</p>}
         {busy && (
-          <div className="planLoading" role="status" aria-live="polite">
-            <div className="travelLoader" aria-hidden="true">
-              <TrainFront className="loaderTrain" size={42} />
-              <Plane className="loaderPlane" size={34} />
-            </div>
-            <h3>
-              {current
-                ? "Rebuilding your itinerary"
-                : "Building your itinerary"}
-            </h3>
-            <p>
-              Checking sights, travel windows and route options. This can take a
-              moment.
-            </p>
-          </div>
+          <PlanningScene
+            revision={!!current}
+            flight={form.preferred_mode === "Flight"}
+          />
         )}
       </dialog>
       {current && (
@@ -916,11 +905,13 @@ export default function Home() {
           >
             Edit or refresh trip
           </button>
-          <small>ITINERARY / REVISION {current.revision}</small>
-          <h2>
-            {current.brief.city} in {current.brief.days}{" "}
-            {current.brief.days === 1 ? "day" : "days"}
-          </h2>
+          <TripCover
+            key={current.id}
+            id={current.id}
+            revision={current.revision}
+            city={current.brief.city}
+            days={current.brief.days}
+          />
           <a className="timelineJump" href="#itinerary">
             View day-by-day itinerary <ArrowRight size={16} />
           </a>
@@ -997,6 +988,17 @@ export default function Home() {
               change={(mode) => revise({ preferred_mode: mode })}
             />
           )}
+          {route?.journey &&
+            route.connections?.some((c) => c.mode === "Flight") && (
+              <PriceCheck
+                key={current.id + current.revision + chosen + "flight"}
+                id={current.id}
+                revision={current.revision}
+                index={chosen}
+                kind="flights"
+                enabled={!!current.live_quote_search}
+              />
+            )}
           {route && (route.journey?.nights ?? current.brief.days - 1) > 0 && (
             <Stays
               route={route}
@@ -1007,6 +1009,16 @@ export default function Home() {
                 dayDate(current.brief.start, current.brief.days - 1)
               }
               nights={route.journey?.nights ?? current.brief.days - 1}
+            />
+          )}
+          {route && (route.journey?.nights ?? current.brief.days - 1) > 0 && (
+            <PriceCheck
+              key={current.id + current.revision + chosen + "stay"}
+              id={current.id}
+              revision={current.revision}
+              index={chosen}
+              kind="stays"
+              enabled={!!current.live_quote_search}
             />
           )}
           <Converter

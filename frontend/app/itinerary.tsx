@@ -130,8 +130,31 @@ function StopCard({
             {clock(stop.lunch)} · Lunch break near {stop.name}
           </span>
           <a href={food} target="_blank" rel="noreferrer">
-            Find food <ArrowUpRight size={13} />
+            More nearby <ArrowUpRight size={13} />
           </a>
+          {!!stop.food?.length && (
+            <div className="mealPicks">
+              {stop.food.map((place) => (
+                <div key={place.name}>
+                  <strong>{place.name}</strong>
+                  <small>{place.km} km straight-line · confirm hours</small>
+                  <a href={place.source} target="_blank" rel="noreferrer">
+                    Guide ↗
+                  </a>
+                  <a
+                    href={
+                      "https://www.google.com/maps/search/?api=1&query=" +
+                      encodeURIComponent(place.coords.join(","))
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Map ↗
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
       <article className="timelineStop">
@@ -378,7 +401,7 @@ export function Itinerary({
           })}
         </div>
       </div>
-      {stops.some((s) => s.guide) && (
+      {stops.some((s) => s.guide || s.food?.some((p) => p.guide)) && (
         <p className="note">
           Includes place listings adapted from the linked Wikivoyage guides
           under{" "}

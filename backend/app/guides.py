@@ -142,8 +142,8 @@ def fetch(page_name):
         FETCH_SLOTS.release()
 
 
-def sections(html):
-    for marker in SEE_DO.finditer(html):
+def sections(html, section=SEE_DO):
+    for marker in section.finditer(html):
         end = HEADING.search(html, marker.end())
         yield html[marker.end() : end.start() if end else len(html)]
 
@@ -231,28 +231,33 @@ def district_names(page):
 def _guide(city, lat, lon, _time_bucket):
     main = fetch(city)
     if not main:
-        return []
+        return [], []
     places = list(listings(main, lat, lon))
+    pages = [main]
     if len(places) < 24:
         districts = district_names(main)
         if districts:
             with ThreadPoolExecutor(max_workers=3) as pool:
-                district_places = [
-                    list(listings(page, lat, lon))
-                    for page in pool.map(fetch, districts)
-                    if page
-                ]
+                district_pages = [page for page in pool.map(fetch, districts) if page]
+            pages.extend(district_pages)
+            district_places = [
+                list(listings(page, lat, lon)) for page in district_pages
+            ]
             # Interleave districts so one large first guide cannot monopolize the shortlist.
             places.extend(
                 p for group in zip_longest(*district_places) for p in group if p
             )
-    return places[:100]
+    return places[:100], [p for page in pages for p in dining(page, lat, lon)][:200]
+
+
+def enabled():
+    return os.getenv("WAYMARK_GUIDE_LOOKUP", "1") != "0"
 
 
 def supplement(city, lat, lon, base, *, guide_first=False):
-    if os.getenv("WAYMARK_GUIDE_LOOKUP", "1") == "0":
+    if not enabled():
         return base
-    guide = _guide(city, lat, lon, int(monotonic() / CACHE_SECONDS))
+    guide, _ = _guide(city, lat, lon, int(monotonic() / CACHE_SECONDS))
     if not guide:
         return base
     # Keep curated venue details on overlap. Guide listings take precedence over basic GeoNames records.
@@ -278,3 +283,54 @@ def supplement(city, lat, lon, base, *, guide_first=False):
         if len(merged) >= MAX_CANDIDATES:
             break
     return merged
+
+
+EAT = re.compile(r'<h2\b[^>]*\bid="Eat"[^>]*>', re.IGNORECASE)
+DRINK_ONLY = re.compile(r"\b(?:bar|winebar|pub|nightclub|liquor)\b", re.IGNORECASE)
+
+
+def dining(page, lat, lon):
+    title = quote(page["title"].replace(" ", "_"), safe="/")
+    for block in sections(page.get("text", ""), EAT):
+        for card in LISTING.split(block)[1:]:
+            match = NAME.search(card)
+            point = coordinates(card)
+            if not match or not point or distance(lat, lon, *point) > 25:
+                continue
+            name = " ".join(unescape(re.sub(r"<[^>]*>", "", match[2])).split())
+            if (
+                not 3 <= len(name) <= 100
+                or DRINK_ONLY.search(name)
+                or LODGING.search(name)
+            ):
+                continue
+            anchor = quote(unescape(match[1]), safe="_-")
+            yield {
+                "name": name,
+                "coords": point,
+                "source": f"{WIKI}/wiki/{title}#{anchor}",
+            }
+
+
+def nearby_meals(entries, point, *, excluded=None):
+    if not point:
+        return []
+    used = set(excluded or ())
+    nearby = sorted(
+        ((distance(*point, *p["coords"]), p) for p in entries), key=lambda pair: pair[0]
+    )
+    found = []
+    for km, place in nearby:
+        key = normal_name(place["name"])
+        if km > 1.5 or len(found) >= 2:
+            break
+        if key not in used:
+            found.append({**place, "km": round(km, 1), "guide": True})
+            used.add(key)
+    return found
+
+
+def meals_for_city(city, lat, lon):
+    if not enabled():
+        return []
+    return _guide(city, lat, lon, int(monotonic() / CACHE_SECONDS))[1]

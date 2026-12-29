@@ -19,7 +19,7 @@ from app.alternatives import (
     transfer,
     visiting_hours,
 )
-from app.journeys import Origin, journeys
+from app.journeys import Origin, city_data, journeys
 from app.world import label, nearby, resolve
 
 City = Annotated[str, Field(min_length=1, max_length=180)]
@@ -398,6 +398,18 @@ def compare_routes(
             if candidates[0]["reserve"] >= brief.budget
             else "travel_fit",
         }
+    food = []
+    if guides.enabled() and any(
+        s.get("lunch") is not None for option in options for s in option["stops"]
+    ):
+        if brief.location_id:
+            row = resolve(brief.location_id)
+            centre = (row["latitude"], row["longitude"])
+            name = row["name"]
+        else:
+            centre, _, _ = city_data(brief, COORDS)
+            name = brief.city
+        food = guides.meals_for_city(name, *centre)
     for option in options:
         review = validate_itinerary(brief, option["stops"], option["profile"])
         journey = option["journey"]
@@ -437,6 +449,13 @@ def compare_routes(
             raise ValueError("Invalid alternative")
         if brief.days > 1:
             option["base"] = stay_base(option["stops"])
+        used = set()
+        for stop in option["stops"]:
+            if stop.get("lunch") is not None:
+                stop["food"] = guides.nearby_meals(
+                    food, stop.get("coords"), excluded=used
+                )
+                used.update(guides.normal_name(p["name"]) for p in stop["food"])
         for left, right in pairwise(option["stops"]):
             if right["leg"]:
                 right["rides"] = local_choices(right["leg"]["km"], brief)

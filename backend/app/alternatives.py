@@ -100,6 +100,7 @@ def stay_base(stops):
     base = min(known, key=commute)
     return {
         "near": base["name"],
+        "coords": base["coords"],
         "area": base.get("area"),
         "average_km": round(commute(base) / len(known), 1),
         "legs": len(known),
@@ -169,6 +170,14 @@ def score(days, brief, profile, rain, ranks, journey):
             if tags - covered:
                 value += 35 / (position + 1)
         covered.update(tags)
+        outdoor = p["interest"] == "Outdoors" or bool(
+            {"Gardens", "Waterfront"}.intersection(p.get("tags", []))
+        )
+        indoor = p["interest"] == "Museums" or "Spiritual" in p.get("tags", [])
+        if indoor and 540 <= p["start"] < 900:
+            value += 14
+        if outdoor and p["start"] >= 900:
+            value += 20
         value += 12 * bool(tags) + ranks.get(p["id"], 0)
         wet = rain.get(str(brief.start + timedelta(days=p["day"]))) or 0
         if p["interest"] == "Outdoors" and wet >= 60:

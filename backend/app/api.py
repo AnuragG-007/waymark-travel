@@ -1,7 +1,7 @@
 """Waymark trip planning API. Uses existing PostgreSQL and provider settings."""
 
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import httpx
@@ -19,14 +19,17 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from mcp.shared.exceptions import McpError
 from pydantic import BaseModel, Field
 
+from app.city_photo import destination_photo
 from app.config import database_url, load_backend_env
 from app.errors import ServiceError
 from app.fx import latest
 from app.http_guard import BrowserAPIGuard
+from app.journeys import city_data
+from app.quotes import lookup, quote_enabled
 from app.sessions import failure, health, new_session, owned
 from app.travel_graph import connect_travel, trip_graph
 from app.travel_provider import Planner
-from app.travel_tools import Brief
+from app.travel_tools import COORDS, Brief
 from app.world import search_cities
 
 
@@ -66,7 +69,7 @@ def migrations_ready() -> bool:
     with psycopg.connect(database_url(), connect_timeout=3) as db:
         return (
             db.execute(
-                "SELECT 1 FROM schema_migrations WHERE migration='010_travel_threads.sql'"
+                "SELECT 1 FROM schema_migrations WHERE migration='011_quote_usage.sql'"
             ).fetchone()
             is not None
         )
@@ -130,6 +133,7 @@ def config(tid):
 def present(tid, revision, state):
     return {
         "id": tid,
+        "live_quote_search": quote_enabled(),
         "revision": revision,
         **{k: state[k] for k in ("brief", "forecast", "schedule", "review", "trace")},
         "source": state["catalog"]["source"],
@@ -237,3 +241,54 @@ def choose(tid: UUID, body: Choice, scope: Annotated[tuple, Depends(owned)]):
     graph.update_state(config(tid), update, as_node="finish")
     db.execute("UPDATE workflow_threads SET revision=revision+1 WHERE id=%s", (tid,))
     return present(tid, row["revision"] + 1, state | update)
+
+
+class QuoteRequest(BaseModel, extra="forbid"):
+    revision: int = Field(ge=1, le=100)
+    index: int = Field(ge=0, le=3)
+    kind: Literal["flights", "stays"]
+
+
+@app.post("/v1/trips/{tid}/quotes")
+def prices(tid: UUID, body: QuoteRequest, scope: Annotated[tuple, Depends(owned)]):
+    db, sid = scope
+    row = db.execute(
+        "SELECT revision FROM workflow_threads WHERE id=%s AND session_id=%s AND kind='travel'",
+        (tid, sid),
+    ).fetchone()
+    if not row:
+        raise ServiceError("trip_not_found", 404)
+    if body.revision != row["revision"]:
+        raise ServiceError("stale_revision", 409)
+    if not quote_enabled():
+        return {"status": "disabled", "offers": [], "live": False}
+    state = graph_for(db).get_state(config(tid)).values
+    options = state.get("options", [])
+    if body.index >= len(options):
+        raise ServiceError("unknown_option", 422)
+    with psycopg.connect(database_url(), autocommit=True) as quota:
+        quota.execute("DELETE FROM waymark_quote_usage WHERE day < current_date - 7")
+        reserved = quota.execute("""
+        INSERT INTO waymark_quote_usage(day,requests) VALUES (CURRENT_DATE,1)
+        ON CONFLICT (day) DO UPDATE SET requests=waymark_quote_usage.requests+1
+        WHERE waymark_quote_usage.requests < 40 RETURNING requests
+        """).fetchone()
+    if not reserved:
+        return {"status": "daily_limit", "offers": [], "live": False}
+    return lookup(
+        body.kind, Brief.model_validate(state["brief"]), options[body.index], COORDS
+    )
+
+
+@app.get("/v1/trips/{tid}/photo")
+def photo(tid: UUID, scope: Annotated[tuple, Depends(owned)]):
+    db, sid = scope
+    if not db.execute(
+        "SELECT 1 FROM workflow_threads WHERE id=%s AND session_id=%s AND kind='travel'",
+        (tid, sid),
+    ).fetchone():
+        raise ServiceError("trip_not_found", 404)
+    state = graph_for(db).get_state(config(tid)).values
+    brief = Brief.model_validate(state["brief"])
+    point, _, _ = city_data(brief, COORDS)
+    return {"photo": destination_photo(brief.city, *point)}
