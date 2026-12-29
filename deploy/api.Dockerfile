@@ -7,4 +7,4 @@ RUN pip install --no-cache-dir -e 'backend[workflow]' \
     && useradd --system --create-home waymark
 USER waymark
 ENV PYTHONUNBUFFERED=1 LANGGRAPH_STRICT_MSGPACK=true
-CMD ["python", "-m", "uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+CMD ["/bin/sh", "-c", "python -m app.db.migrate && exec python -m uvicorn app.api:app --host 0.0.0.0 --port \"${PORT:-8000}\" --no-access-log"]

@@ -73,6 +73,12 @@ The compressed backend/app/sights.tsv.gz index is adapted from the [GeoNames wor
 
 ## Deployment
 
+For Render, use the root `render.yaml` Blueprint or create a Docker Web Service from the repository root with Dockerfile `./deploy/api.Dockerfile`. Leave the Docker Command field blank. The container applies migrations and starts FastAPI on Render's `PORT`. FastAPI starts MCP internally. Set `WAYMARK_DATABASE_URL` to a direct Neon connection string, `WAYMARK_SECURE_COOKIE=1`, and `WAYMARK_PROVIDER=disabled` for the initial deployment. Use `/ready` as the health check.
+
+On Vercel, set the project root to `frontend` and `WAYMARK_API_ORIGIN` to the Render service origin without a trailing slash.
+
+### Docker Compose on a VPS
+
 Copy .env.example to deploy/backend.env and configure the database and any providers. Run from the checkout root with Docker Compose v2.
 
     docker compose -f deploy/compose.yaml up -d --build

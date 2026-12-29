@@ -6,8 +6,6 @@ services:
     branch: main
     dockerfilePath: ./deploy/api.Dockerfile
     dockerContext: .
-    dockerCommand: >-
-      /bin/sh -c 'python -m app.db.migrate && exec python -m uvicorn app.api:app --host 0.0.0.0 --port "${PORT:-10000}" --no-access-log'
     healthCheckPath: /ready
     envVars:
       - key: WAYMARK_DATABASE_URL
