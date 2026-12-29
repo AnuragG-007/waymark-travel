@@ -66,6 +66,10 @@ class TripState(TypedDict, total=False):
     selected: int
 
 
+def rank_candidates(places, interests):
+    return sorted(places, key=lambda p: -len(matches(p, interests)))
+
+
 def trip_graph(client, planner, saver):
     def call(name, arguments):
         async def invoke():
@@ -136,7 +140,7 @@ def trip_graph(client, planner, saver):
             dict(destination, start=brief["start"], days=brief["days"]),
         )
         interests = brief.get("interests") or [brief["interest"]]
-        ordered = sorted(catalog["places"], key=lambda p: -len(matches(p, interests)))
+        ordered = rank_candidates(catalog["places"], interests)
         order, mode = rank(
             f"Research agent. Prioritize {interests} for this traveler. Rank each ID once. ",
             ordered,
@@ -208,7 +212,7 @@ def trip_graph(client, planner, saver):
             },
         )
         if response.get("error"):
-            raise ServiceError(response["error"], 422)
+            raise ServiceError(response["error"], 422, response.get("costs"))
         options = response["options"]
         if not options and brief.get("personal"):
             raise ServiceError("personal_stops_infeasible", 422)

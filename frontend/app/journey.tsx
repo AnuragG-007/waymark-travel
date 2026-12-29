@@ -125,51 +125,80 @@ export function JourneySummary({
           </span>
         ))}
       </div>
+      <h3>Compare return tickets</h3>
+      <p>
+        Planning estimates per person. Check service availability for your
+        dates.
+      </p>
+      {route.connections?.map((c) => (
+        <div className="connection" key={c.mode}>
+          <b>
+            {c.mode} {c.mode === j.mode && "· Selected"}
+          </b>
+          <span>
+            {inr(c.fare)} out + {inr(c.return_fare ?? c.fare)} back
+          </span>
+          <a
+            target="_blank"
+            rel="noreferrer"
+            href={
+              c.mode === "Flight"
+                ? "https://www.google.com/travel/flights"
+                : j.india && c.mode === "Train"
+                  ? "https://www.irctc.co.in/nget/train-search"
+                  : j.india && c.mode === "Coach"
+                    ? "https://www.redbus.in/"
+                    : "https://www.google.com/maps/dir/?" +
+                      new URLSearchParams({
+                        ...Object.fromEntries(links),
+                        travelmode: c.mode === "Cab" ? "driving" : "transit",
+                      })
+            }
+          >
+            Check departures ↗
+          </a>
+          <span>
+            {duration(c.minutes)} out ·{" "}
+            {duration(c.return_minutes ?? c.minutes)} back ·{" "}
+            {inr(c.fare + (c.return_fare ?? c.fare))} round trip
+          </span>
+          {c.mode !== j.mode && (
+            <button
+              disabled={c.reserve >= budget}
+              onClick={() => change(c.mode)}
+            >
+              {c.reserve >= budget ? "Over budget" : "Try this mode"}
+            </button>
+          )}
+          {c.quote && (
+            <p>
+              Google Routes outbound · {c.quote.lines.join(" → ")} ·{" "}
+              {c.quote.km != null && c.quote.minutes != null && (
+                <>
+                  {c.quote.km} km · {duration(c.quote.minutes)} ·{" "}
+                </>
+              )}
+              {c.quote.price === null
+                ? "Fare estimated"
+                : "Reported fare " + inr(c.quote.price)}{" "}
+              · {c.quote.checked}.{" "}
+              {c.return_quote ? (
+                <>
+                  Google Routes return · {c.return_quote.lines.join(" → ")} ·{" "}
+                  {c.return_quote.price == null
+                    ? "Fare estimated"
+                    : "Reported fare " + inr(c.return_quote.price)}{" "}
+                  · {c.return_quote.checked}
+                </>
+              ) : (
+                "Return timetable unavailable. Return uses the outbound estimate."
+              )}
+            </p>
+          )}
+        </div>
+      ))}
       <details>
-        <summary>Compare journey estimates &amp; assumptions</summary>
-        {route.connections?.map((c) => (
-          <div className="connection" key={c.mode}>
-            <b>{c.mode}</b>
-            <span>
-              {duration(c.minutes)} out ·{" "}
-              {duration(c.return_minutes ?? c.minutes)} back ·{" "}
-              {inr(c.fare + (c.return_fare ?? c.fare))} round trip
-            </span>
-            {c.mode !== j.mode && (
-              <button
-                disabled={c.reserve >= budget}
-                onClick={() => change(c.mode)}
-              >
-                {c.reserve >= budget ? "Over budget" : "Try this mode"}
-              </button>
-            )}
-            {c.quote && (
-              <p>
-                Google Routes outbound · {c.quote.lines.join(" → ")} ·{" "}
-                {c.quote.km != null && c.quote.minutes != null && (
-                  <>
-                    {c.quote.km} km · {duration(c.quote.minutes)} ·{" "}
-                  </>
-                )}
-                {c.quote.price === null
-                  ? "Fare estimated"
-                  : "Reported fare " + inr(c.quote.price)}{" "}
-                · {c.quote.checked}.{" "}
-                {c.return_quote ? (
-                  <>
-                    Google Routes return · {c.return_quote.lines.join(" → ")} ·{" "}
-                    {c.return_quote.price == null
-                      ? "Fare estimated"
-                      : "Reported fare " + inr(c.return_quote.price)}{" "}
-                    · {c.return_quote.checked}
-                  </>
-                ) : (
-                  "Return timetable unavailable. Return uses the outbound estimate."
-                )}
-              </p>
-            )}
-          </div>
-        ))}
+        <summary>How travel estimates work</summary>
         <p>
           These scenarios estimate time and spending. Routes, direct services,
           traffic, availability and final fares may differ. Ground distance uses
@@ -241,4 +270,110 @@ export function stopTip(s: Stop, rain?: number) {
   if (s.tags?.includes("Spiritual"))
     return "Check visitor hours, dress requirements and photography rules before entering.";
   return s.tip || tips[s.id] || tips[s.interest];
+}
+
+export function Stays({
+  route,
+  city,
+  start,
+  end,
+  nights,
+}: {
+  route: Route;
+  city: string;
+  start: string;
+  end: string;
+  nights: number;
+}) {
+  const base = route.base;
+  const near = base?.near ?? route.stops[0]?.name ?? city;
+  const search = new URLSearchParams({
+    ss: near + ", " + city,
+    checkin: start,
+    checkout: end,
+    group_adults: "1",
+    no_rooms: "1",
+    selected_currency: "INR",
+  });
+  const kolkata =
+    route.stops.some((s) =>
+      [
+        "victoria",
+        "howrah",
+        "indian",
+        "science",
+        "maidan",
+        "kumartuli",
+        "zoo",
+        "kalighat",
+        "princep",
+        "newmarket",
+      ].includes(s.id),
+    ) && city.split(",")[0] === "Kolkata";
+  return (
+    <section className="stayPanel">
+      <small>
+        Where to stay · {start} – {end}
+      </small>
+      <h3>Near {near}</h3>
+      {base && (
+        <p>
+          Among your first and last stops, this location has the shortest
+          average straight-line distance to the daily endpoints we could locate
+          ({base.average_km} km across {base.legs} points).
+        </p>
+      )}
+      <p>
+        {route.journey ? (
+          <>
+            {inr(route.journey.stay / nights)} per night reserved ·{" "}
+            {inr(route.journey.stay)} for {nights} nights.{" "}
+          </>
+        ) : (
+          "Local plans exclude lodging. "
+        )}
+        Check actual room prices, taxes and availability for your dates.
+      </p>
+      <a
+        href={"https://www.booking.com/searchresults.html?" + search}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Compare nearby hotels ↗
+      </a>
+      {kolkata && (
+        <div className="hotels">
+          <a
+            href={
+              "https://www.booking.com/hotel/in/ywca-gallway-guest-house.html?checkin=" +
+              start +
+              "&checkout=" +
+              end
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            YWCA Gallway Guest House ↗
+            <small>Central guest house · check room policies</small>
+          </a>
+          <a
+            href="https://www.theparkhotels.com/kolkata/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            THE Park Kolkata ↗
+            <small>Park Street · for central sightseeing</small>
+          </a>
+          <a
+            href="https://www.marriott.com/en-us/hotels/ccufi-fairfield-kolkata/overview/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Fairfield by Marriott Kolkata ↗
+            <small>New Town · for Eco Park visits</small>
+          </a>
+        </div>
+      )}
+    </section>
+  );
 }

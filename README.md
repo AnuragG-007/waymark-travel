@@ -34,7 +34,7 @@ The four featured cities are Srinagar, Kochi, Kolkata and Jaipur. Udaipur is als
 
 ## Automated round trips
 
-Use Add starting city to enter your current city. No device coordinates are requested. Leave the starting city blank for local sightseeing. Centres under 2 km apart in the same country use the local workflow. The date range includes travel days. Travel starts at 06:00 and ends by 22:00 on the final day in the origin time zone. The comparison tool calculates local time at the destination and reserves 45 minutes on either side of the sightseeing window. Longer transfers or time-zone differences can leave whole days free of visits.
+Select a starting city for return travel or choose **I'm already there** for local sightseeing. No device coordinates are requested. Centres under 2 km apart in the same country use the local workflow. The date range includes travel days. Travel starts at 06:00 and ends by 22:00 on the final day in the origin time zone. The comparison tool calculates local time at the destination and reserves 45 minutes on either side of the sightseeing window. Longer transfers or time-zone differences can leave whole days free of visits.
 
 For a round trip the default food reserve is INR 500 per day and the lodging reserve is INR 1,500 per night. Adjust under Trip preferences. Daily travel to the first visit and back from the last visit, taxes, insurance and incidental spending are not individually priced. Selecting a different mode or Replace stop opens an editable revision. Use **Edit or refresh trip** and **Refresh itinerary** to recompute and save, even when the inputs stay the same. The browser sends the current revision as refresh_revision so retrying the same submission does not create a second revision. A refresh can change rankings and returns to the first option.
 
@@ -65,6 +65,12 @@ Plan worldwide searches populated places via Open-Meteo geocoding. The city name
 
 The compressed backend/app/sights.tsv.gz index is adapted from the [GeoNames worldwide extract](https://download.geonames.org/export/dump/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It retains ID, name, latitude, longitude, feature code and country for selected museums, parks, gardens, monuments, historic sites, temples, beaches and other sightseeing features. The place index contains 192,609 records. The five featured and legacy Indian city shortcuts use separate curated schedules.
 
+## Local rides and accommodation
+
+When coordinates are known the transit allowance defaults to INR 10 plus INR 3 per estimated road kilometre, rounded up. Explicit per-ride inputs override the model. Each link shows an alternative for comparison. Only the highlighted transfer counts towards the schedule and total. Map points are approximate and local fares are illustrative. For multi-day trips the hotel search uses the first or last sightseeing stop with the shortest mean straight-line distance to known daily endpoints. Links let travellers check prices. Kolkata includes three property examples. Rooms and intercity fares require confirmation before booking.
+
+Kolkata includes 20 sights. Published visiting information comes from [Indian Museum](https://indianmuseumkolkata.org/visitors-information/), [Victoria Memorial](https://victoriamemorial-cal.org/visit-us/), [Science City](https://sciencecitykolkata.org.in/), [Birla Planetarium](https://mpbirlaplanetarium.org/tickets/), [Alipore Zoo](https://kolkatazoo.in/web/fee-zoo-hours) and [Eco Park](https://ecoparknewtown.com/about-us). Other time windows are planning assumptions. Verify special closures and showtimes.
+
 ## Three-minute demo
 
 1. Choose Jaipur, add Udaipur as your starting city, select three days and a ₹12,000 budget. Build the itinerary and inspect the journey comparison.
@@ -86,6 +92,16 @@ Copy .env.example to deploy/backend.env and configure the database and any provi
     docker compose -f deploy/compose.yaml exec api python -m app.db.purge
 
 Compose runs migrations before API startup and requires secure cookies. Route HTTPS traffic through a TLS reverse proxy to 127.0.0.1:8080. Apply client rate limits at the public proxy. Schedule the purge command daily to remove expired workspaces. Historical migrations retain their original names and checksums for existing databases.
+
+## Trip quality benchmark
+
+Run the following from the project root with WAYMARK_TEST_DATABASE_URL set to a dedicated test database. This creates real test workspaces and uses the same FastAPI, LangGraph, MCP and PostgreSQL path as the app.
+
+    & .\.venv-verified\Scripts\python.exe backend/evaluate.py
+
+On the local Windows development machine, 20 sequential requests with deterministic ranking and dates outside the forecast window took 218 ms at p50 and 333 ms at p95 (nearest rank, excluding startup and session creation). Eighty returned routes passed the benchmark checks for unique stops, daily and journey windows, stored closures, transfer gaps, budget and total reconciliation. Network latency, live providers and cold starts are outside this measurement.
+
+The ten hand-labelled city/interest pairs in the script cover five curated cities. Hit@3 counts queries with at least one relevant sight in the first three. Macro recall@3 averages the proportion of labelled sights found per query. Candidate ranking scored 10/10 hits and 82.0% recall. Chronological sightseeing order scored 10/10 hits and 71.6% recall. These development examples were used for tuning. They measure internal relevance and consistency, with no claims about worldwide accuracy, ticket prices or visitor satisfaction.
 
 ## Verification
 

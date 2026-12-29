@@ -49,7 +49,7 @@ app.get("/health")(health)
 
 @app.exception_handler(ServiceError)
 async def service_error(request: Request, error: ServiceError):
-    return failure(error.code, error.status)
+    return failure(error.code, error.status, error.fields)
 
 
 @app.exception_handler(RequestValidationError)

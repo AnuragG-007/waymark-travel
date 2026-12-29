@@ -17,7 +17,7 @@ PROFILES = {
     "Quick connections": (
         "fast",
         6,
-        "Favor short walks and allow 30 minutes for taxi rides.",
+        "Favor short walks and faster transfers by taxi.",
     ),
 }
 
@@ -40,13 +40,13 @@ def transfer(origin, target, brief, profile):
             30,
         )
     else:
-        mode, cost, minutes = "transit", brief.transit, 45
-    if km is not None and mode == "driving":
-        minutes = ceil(10 + km * 1.25 * 60 / 22)
-        if brief.taxi is None:
-            cost = max(70, ceil(40 + 20 * max(0, km * 1.25 - 1)))
-    if km is not None and mode == "transit":
-        minutes = ceil(18 + km * 1.25 * 60 / 20)
+        mode, cost, minutes = (
+            "transit",
+            brief.transit if brief.transit is not None else 50,
+            45,
+        )
+    if km is not None:
+        minutes, cost = ride_estimate(mode, km, brief)
     return {
         "mode": mode,
         "cost": cost,
@@ -56,7 +56,59 @@ def transfer(origin, target, brief, profile):
     }
 
 
+def ride_estimate(mode, km, brief):
+    if mode == "walking":
+        return max(10, ceil(km * 20)), 0
+    if mode == "driving":
+        cost = brief.taxi
+        minutes = ceil(10 + km * 1.25 * 60 / 22)
+        if brief.taxi is None:
+            cost = max(70, ceil(40 + 20 * max(0, km * 1.25 - 1)))
+    else:
+        cost = (
+            brief.transit
+            if brief.transit is not None
+            else max(10, ceil(10 + km * 1.25 * 3))
+        )
+        minutes = ceil(18 + km * 1.25 * 60 / 20)
+    return minutes, cost
+
+
+def local_choices(km, brief):
+    if km is None:
+        return []
+    choices = []
+    for mode in (["walking"] if km <= 1.6 else []) + ["transit", "driving"]:
+        minutes, cost = ride_estimate(mode, km, brief)
+        choices.append({"mode": mode, "minutes": minutes, "cost": cost})
+    return choices
+
+
+def stay_base(stops):
+    # Minimize hotel-to-first and last-to-hotel distances over sightseeing days.
+    endpoints = []
+    for _, group in itertools.groupby(stops, key=lambda p: p["day"]):
+        day = list(group)
+        endpoints.extend([day[0], day[-1]])
+    known = [p for p in endpoints if p.get("coords")]
+    if not known:
+        return None
+
+    def commute(p):
+        return sum(distance(*p["coords"], *q["coords"]) for q in known)
+
+    base = min(known, key=commute)
+    return {
+        "near": base["name"],
+        "area": base.get("area"),
+        "average_km": round(commute(base) / len(known), 1),
+        "legs": len(known),
+    }
+
+
 def visiting_hours(place, day):
+    if place.get("closed_weekday") == day.weekday():
+        return 0, 0
     if place["id"] == "anokhi":
         if day.weekday() == 0 or (5, 31) <= (day.month, day.day) < (7, 15):
             return 0, 0
@@ -109,8 +161,13 @@ def score(days, brief, profile, rain, ranks, journey):
     stops = [p for day in days for p in day]
     covered = set()
     value = 0
-    for p in stops:
+    for position, p in enumerate(stops):
         tags = matches(p, brief.interests)
+        # Give a focused request priority early in the trip, subject to hours.
+        if tags and len(brief.interests) <= 2:
+            value += 45 / (position + 1)
+            if tags - covered:
+                value += 35 / (position + 1)
         covered.update(tags)
         value += 12 * bool(tags) + ranks.get(p["id"], 0)
         wet = rain.get(str(brief.start + timedelta(days=p["day"]))) or 0
@@ -128,6 +185,7 @@ def score(days, brief, profile, rain, ranks, journey):
             if journey
             else ((brief.arrival if i == 0 else 9) * 60, 1080)
         )
+        value += 45
         target = min(300, (end - start) * 0.65)
         visit_minutes = sum(p["minutes"] for p in day)
         value += min(visit_minutes, target) * (
@@ -167,7 +225,7 @@ def generate(brief, catalog, order, rain, journeys=None):
     signatures = set()
     for profile, (_, limit, reason) in PROFILES.items():
         pool = []
-        width = max(5, 32 // (len(journeys or [None]) * max(1, brief.days // 3)))
+        width = max(3, 18 // (len(journeys or [None]) * max(1, brief.days // 3)))
         for journey in journeys or [None]:
             reserve = journey["reserve"] if journey else 0
             if reserve > brief.budget:

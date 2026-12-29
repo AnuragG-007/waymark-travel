@@ -11,6 +11,7 @@ type Leg = {
   break: number;
 };
 export type Stop = {
+  rides?: Pick<Leg, "mode" | "minutes" | "cost">[];
   area?: string;
   tip?: string;
   visit_hours?: [number, number] | null;
@@ -33,6 +34,12 @@ export type Stop = {
 export type Route = {
   journey?: import("./journey").Journey;
   connections?: import("./journey").Journey[];
+  base?: {
+    near: string;
+    area?: string;
+    average_km: number;
+    legs: number;
+  } | null;
   profile: string;
   reason: string;
   stops: Stop[];
@@ -196,19 +203,37 @@ export function Transfer({
       travelmode: leg.mode,
     });
   return (
-    <a className="leg" target="_blank" rel="noreferrer" href={link}>
-      {
-        { walking: "Walk", driving: "Taxi", transit: "Public transport" }[
-          leg.mode
-        ]
-      }{" "}
-      · {leg.minutes} min · {inr(leg.cost)}
-      {leg.km != null
-        ? " · " + leg.km + " km straight-line"
-        : " · distance unknown"}
-      {leg.break ? " + " + leg.break + " min break" : ""}{" "}
-      <ArrowUpRight size={15} />
-    </a>
+    <div className="rideOptions">
+      <a className="leg" target="_blank" rel="noreferrer" href={link}>
+        {
+          { walking: "Walk", driving: "Taxi", transit: "Public transport" }[
+            leg.mode
+          ]
+        }{" "}
+        · {leg.minutes} min · {inr(leg.cost)}
+        {leg.km != null
+          ? " · " + leg.km + " km straight-line"
+          : " · distance unknown"}
+        {leg.break ? " + " + leg.break + " min break" : ""}{" "}
+        <ArrowUpRight size={15} />
+      </a>
+      {to.rides
+        ?.filter((r) => r.mode !== leg.mode)
+        .map((r) => (
+          <a
+            key={r.mode}
+            target="_blank"
+            rel="noreferrer"
+            href={link.replace(
+              "travelmode=" + leg.mode,
+              "travelmode=" + r.mode,
+            )}
+          >
+            {{ walking: "Walk", transit: "Transit", driving: "Cab" }[r.mode]} ·{" "}
+            {r.minutes} min · {inr(r.cost)} ↗
+          </a>
+        ))}
+    </div>
   );
 }
 
@@ -231,7 +256,10 @@ export function Options({
             aria-pressed={index === n}
             onClick={() => onPick(n)}
           >
-            <b>{route.profile}</b>
+            <b>
+              {n === 0 ? "Recommended · " : ""}
+              {route.profile}
+            </b>
             <strong>{inr(route.total)}</strong>
             {route.journey && (
               <span>

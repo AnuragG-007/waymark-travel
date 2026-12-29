@@ -105,7 +105,7 @@ def journeys(brief, coords):
         models.append(
             (
                 "Bus / metro",
-                max(brief.transit, ceil(road * 2)),
+                max(brief.transit if brief.transit is not None else 50, ceil(road * 2)),
                 30 + ceil(road * 60 / 24),
             )
         )
@@ -139,7 +139,9 @@ def journeys(brief, coords):
                 "Scheduled transit",
                 quote["price"]
                 if quote["price"] is not None
-                else max(brief.transit, ceil(road * 2)),
+                else max(
+                    brief.transit if brief.transit is not None else 50, ceil(road * 2)
+                ),
                 quote["minutes"],
             )
         )

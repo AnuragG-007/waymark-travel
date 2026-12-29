@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 
-import { JourneySummary, duration, stopTip } from "./journey";
+import { Stays, JourneySummary, duration, stopTip } from "./journey";
 type Brief = {
   refresh_revision?: number;
   origin?: { city: string; location_id?: number; country?: string };
@@ -78,7 +78,36 @@ async function api(path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (r.status === 422) {
-    const code = (await r.json()).error?.code;
+    const { error } = await r.json();
+    const code = error?.code;
+    if (
+      (code === "travel_budget" || code === "travel_fit") &&
+      error.fields?.length
+    ) {
+      const costs = error.fields
+        .map(
+          (c: {
+            mode: string;
+            round_trip: number;
+            minutes: number;
+            reserve: number;
+          }) =>
+            c.mode +
+            " " +
+            currency(c.round_trip) +
+            " return (" +
+            duration(c.minutes) +
+            " outbound), " +
+            currency(c.reserve) +
+            " before visits",
+        )
+        .join(" · ");
+      throw new Error(
+        "No itinerary fits. " +
+          costs +
+          ". Adjust meals and lodging in Trip preferences, or increase your budget.",
+      );
+    }
     const reasons: Record<string, string> = {
       travel_time:
         "The return journey leaves no sightseeing time. Extend the trip or choose a closer city.",
@@ -165,11 +194,11 @@ function CitySearch({
   return (
     <div className="city">
       <label>
-        {origin ? "Starting city" : "Search worldwide"}
+        {origin ? "Starting city · compare return fares" : "Search worldwide"}
         <input
           type="search"
           autoFocus
-          required={!origin}
+          required
           maxLength={80}
           placeholder={
             origin ? "Search your current city" : "Try Tokyo, Paris or Mumbai"
@@ -249,7 +278,7 @@ export default function Home() {
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!form.city) return;
+    if (!form.city || originSearch) return;
     setBusy(true);
     setError("");
     const id = current?.id || request || crypto.randomUUID();
@@ -341,8 +370,8 @@ export default function Home() {
     setForm({ ...current.brief, ...update });
     focusPlanner();
   }
-  function focusPlanner() {
-    setOriginSearch(false);
+  function focusPlanner(newTrip = false) {
+    setOriginSearch(!form.origin && newTrip);
     planner.current?.showModal();
     if (planner.current) planner.current.scrollTop = 0;
   }
@@ -367,7 +396,7 @@ export default function Home() {
             country: undefined,
             location_id: undefined,
           }));
-          focusPlanner();
+          focusPlanner(true);
         }}
       />
       <dialog
@@ -693,31 +722,38 @@ export default function Home() {
                   </button>
                 )}
                 <details>
-                  <summary>
-                    Transfer allowances · ₹{form.transit ?? 50} transit / ₹
-                    {form.taxi ?? 250} taxi
-                  </summary>
+                  <summary>Override estimated fares per ride</summary>
                   <div className="fare">
                     <label>
                       Transit per ride (₹)
                       <input
-                        required
                         type="number"
                         min={0}
                         max={10000}
-                        value={form.transit ?? 50}
-                        onChange={(e) => edit("transit", +e.target.value)}
+                        placeholder="Auto"
+                        value={form.transit ?? ""}
+                        onChange={(e) =>
+                          edit(
+                            "transit",
+                            e.target.value === "" ? undefined : +e.target.value,
+                          )
+                        }
                       />
                     </label>
                     <label>
                       Taxi per ride (₹)
                       <input
-                        required
                         type="number"
                         min={0}
                         max={10000}
-                        value={form.taxi ?? 250}
-                        onChange={(e) => edit("taxi", +e.target.value)}
+                        placeholder="Auto"
+                        value={form.taxi ?? ""}
+                        onChange={(e) =>
+                          edit(
+                            "taxi",
+                            e.target.value === "" ? undefined : +e.target.value,
+                          )
+                        }
                       />
                     </label>
                   </div>
@@ -810,16 +846,38 @@ export default function Home() {
           )}
           {error && !planner.current?.open && <p role="alert">{error}</p>}
           <div className="budgetSummary">
-            <div><span>Estimated per person</span><strong>{currency(total)}</strong></div>
-            <div><span>Budget left</span><strong>{currency(current.brief.budget - total)}</strong></div>
-            <progress aria-label="Estimated spending against budget" max={Math.max(1,current.brief.budget)} value={total} />
-            <span>{(route ?? current.schedule).stops.length} visits · {currency(current.brief.budget)} budget</span>
+            <div>
+              <span>Estimated per person</span>
+              <strong>{currency(total)}</strong>
+            </div>
+            <div>
+              <span>Budget left</span>
+              <strong>{currency(current.brief.budget - total)}</strong>
+            </div>
+            <progress
+              aria-label="Estimated spending against budget"
+              max={Math.max(1, current.brief.budget)}
+              value={total}
+            />
+            <span>
+              {(route ?? current.schedule).stops.length} visits ·{" "}
+              {currency(current.brief.budget)} budget
+            </span>
           </div>
           {route?.journey && (
             <JourneySummary
               route={route}
               budget={current.brief.budget}
               change={(mode) => revise({ preferred_mode: mode })}
+            />
+          )}
+          {route && current.brief.days > 1 && (
+            <Stays
+              route={route}
+              city={current.brief.city}
+              start={current.brief.start}
+              end={dayDate(current.brief.start, current.brief.days - 1)}
+              nights={current.brief.days - 1}
             />
           )}
           <Converter
@@ -991,7 +1049,7 @@ export default function Home() {
                   <p>
                     {route?.journey
                       ? "Free time or travel day. Check your arrival and return windows."
-                      : "No visit fits this day. Try a different budget or starting time."}
+                      : "No additional unique stop fits the current catalog, hours and budget. Add a personal stop in Trip preferences."}
                   </p>
                 )}
               </section>
@@ -1067,7 +1125,7 @@ export default function Home() {
               setForm((f) => ({ ...f, personal: [] }));
               setRequest("");
               setError("");
-              focusPlanner();
+              focusPlanner(true);
             }}
           >
             ＋ Start another trip

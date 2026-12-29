@@ -1,6 +1,7 @@
 """Read-only MCP tools for the worldwide city-break planner."""
 
 from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from math import ceil
 from typing import Annotated, Any, Literal
 
@@ -8,8 +9,14 @@ import httpx
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field, model_validator
 
-from app import jaipur
-from app.alternatives import generate, transfer, visiting_hours
+from app import jaipur, kolkata
+from app.alternatives import (
+    generate,
+    local_choices,
+    stay_base,
+    transfer,
+    visiting_hours,
+)
 from app.journeys import Origin, journeys
 from app.world import label, nearby, resolve
 
@@ -71,13 +78,7 @@ PLACES = {
         ("santa", "Santa Cruz Basilica", "Heritage", 45, 150),
         ("beach", "Fort Kochi Beach", "Outdoors", 60, 150),
     ],
-    "Kolkata": [
-        ("howrah", "Howrah Bridge", "Heritage", 45, 150),
-        ("victoria", "Victoria Memorial", "Heritage", 90, 400),
-        ("indian", "Indian Museum", "Museums", 120, 400),
-        ("maidan", "Maidan", "Outdoors", 60, 150),
-        ("science", "Science City", "Museums", 120, 500),
-    ],
+    "Kolkata": [row[:5] for row in kolkata.SIGHTS],
     "Jaipur": [
         *jaipur.EXTRA,
         ("hawa", "Hawa Mahal", "Heritage", 75, 350),
@@ -136,7 +137,7 @@ class Brief(BaseModel, extra="forbid"):
     interest: Interest = "Heritage"
     interests: list[Interest] = Field(default_factory=list, max_length=8)
     personal: list[PersonalStop] = Field(default_factory=list, max_length=5)
-    transit: int = Field(default=50, ge=0, le=10000)
+    transit: int | None = Field(default=None, ge=0, le=10000)
     taxi: int | None = Field(default=None, ge=0, le=10000)
 
 
@@ -158,6 +159,8 @@ def research_places(city: City, location_id: int | None = None) -> dict[str, Any
             "places": nearby(location_id),
             "source": f"https://www.geonames.org/{location_id}/",
         }
+    if city == "Kolkata":
+        return kolkata.catalog()
     keys = ("id", "name", "interest", "minutes", "allowance")
     places = [dict(zip(keys, row)) for row in PLACES[city]]
     for place in places:
@@ -353,6 +356,17 @@ def compare_routes(
     if not options and connections:
         return {
             "options": [],
+            "costs": [
+                {
+                    "mode": j["mode"],
+                    "round_trip": j["fare"] + j["return_fare"],
+                    "minutes": j["minutes"],
+                    "stay": j["stay"],
+                    "meals": j["meals"],
+                    "reserve": j["reserve"],
+                }
+                for j in connections
+            ],
             "error": "travel_budget"
             if candidates[0]["reserve"] >= brief.budget
             else "travel_fit",
@@ -394,6 +408,11 @@ def compare_routes(
             or option["total"] > brief.budget
         ):
             raise ValueError("Invalid alternative")
+        if brief.days > 1:
+            option["base"] = stay_base(option["stops"])
+        for left, right in pairwise(option["stops"]):
+            if right["leg"]:
+                right["rides"] = local_choices(right["leg"]["km"], brief)
     return {"options": options}
 
 

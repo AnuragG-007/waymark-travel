@@ -243,3 +243,12 @@ fieldset .primary{grid-column:1/-1}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.rideOptions {display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:8px 0;font-size:13px;color:#30554d}
+.rideOptions a:not(.leg),.connection a,.stayPanel>a {text-decoration:underline;text-underline-offset:3px}
+.stayPanel {background:#f8f4e9;border-radius:18px;padding:22px;margin:18px 0;color:#184740;overflow-wrap:anywhere}
+.result .stayPanel h3 {margin:6px 0;font:28px Display}
+.stayPanel p,.connection {font-size:14px;line-height:1.55}
+.stayPanel>a {display:inline-block;margin-top:12px;font-weight:bold}
+.hotels {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px;margin-top:16px}
+.hotels a {padding:14px;background:#fff;border-radius:14px;font-weight:bold}
+.hotels small {margin-top:8px;letter-spacing:normal;font-weight:400}

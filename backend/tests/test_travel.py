@@ -369,3 +369,50 @@ def test_return_transit_priced_separately(monkeypatch):
     assert route["reserve"] == 920 + route["meals"] + route["stay"]
     assert "T17:40" in route["return_depart"]
     assert route["windows"][-1][1] == 1015
+
+
+def test_kolkata_week_with_rides_and_closed_days():
+    from app.travel_tools import Interest, compare_routes, trip_places
+
+    brief = Brief(
+        city="Kolkata",
+        start="2027-01-01",
+        days=7,
+        arrival=9,
+        budget=10000,
+        interests=list(Interest.__args__),
+    )
+    order = [p["id"] for p in trip_places(brief)]
+    options = compare_routes(brief, order, {})["options"]
+    assert len(options) >= 3
+    best = options[0]
+    assert best["base"]["legs"] == 14
+    assert set(best["matched"]) == set(brief.interests)
+    assert all(sum(p["day"] == day for p in best["stops"]) >= 2 for day in range(7))
+    for option in options:
+        for p in option["stops"]:
+            if p["id"] in ("indian", "victoria", "eco"):
+                assert p["day"] != 3
+            if p["id"] == "zoo":
+                assert p["day"] != 6
+            if p["leg"]:
+                assert p["leg"]["km"] is not None
+                assert {r["mode"] for r in p["rides"]} >= {"driving", "transit"}
+                assert any(
+                    all(p["leg"][k] == v for k, v in ride.items())
+                    for ride in p["rides"]
+                )
+
+
+def test_rides_scale_and_allow_fixed_prices():
+    from app.alternatives import local_choices
+
+    brief = Brief(city="Kolkata", start="2027-01-01", days=7, arrival=9, budget=10000)
+    assert all(
+        far["cost"] > near["cost"]
+        for near, far in zip(
+            local_choices(2, brief), local_choices(9, brief), strict=True
+        )
+    )
+    brief.transit = 50
+    assert local_choices(9, brief)[0]["cost"] == 50
