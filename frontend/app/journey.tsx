@@ -117,7 +117,7 @@ export function JourneySummary({
           ["Round trip", j.fare + (j.return_fare ?? j.fare)],
           ["Stays", j.stay],
           ["Meals", j.meals],
-          ["Local rides", route.transport],
+          ["Local transport allowance", route.transport],
           ["Visits", route.total - j.reserve - route.transport],
         ].map(([title, amount]) => (
           <span key={title}>

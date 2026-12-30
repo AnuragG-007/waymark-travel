@@ -164,6 +164,30 @@ def coordinates(html):
     return values if abs(values[0]) <= 90 and abs(values[1]) <= 180 else None
 
 
+def listing_description(card):
+    """Extract a short, attributed description from the guide listing."""
+    match = re.search(
+        r'<bdi\b[^>]*class="[^"]*\blisting-content\b[^"]*"[^>]*>(.*?)</bdi>',
+        card,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if not match:
+        return None
+    plain = " ".join(unescape(re.sub(r"<[^>]*>", " ", match[1])).split())
+    # Skip prices and access instructions when the first lines contain them.
+    sentences = [
+        part
+        for part in re.split(r"(?<=[.!?])\s+", plain)
+        if not re.search(
+            r"\b(?:hours?|admission|tickets?|closed|open daily)\b|[₹€£$]",
+            part,
+            re.IGNORECASE,
+        )
+    ]
+    text = " ".join(sentences[:2])
+    return text if len(text) <= 260 else text[:257].rsplit(" ", 1)[0] + "…"
+
+
 def listings(page, lat, lon):
     title = page["title"]
     for block in sections(page.get("text", "")):
@@ -207,6 +231,7 @@ def listings(page, lat, lon):
                 "minutes": minutes,
                 "allowance": allowance,
                 "tip": tip,
+                "description": listing_description(card),
                 "coords": point,
                 "km": round(km, 1),
                 "area": title.split("/", 1)[1] if "/" in title else None,
@@ -261,25 +286,33 @@ def supplement(city, lat, lon, base, *, guide_first=False):
     if not guide:
         return base
     # Keep curated venue details on overlap. Guide listings take precedence over basic GeoNames records.
-    merged = [] if guide_first else list(base)
+    merged = [] if guide_first else [p.copy() for p in base]
     candidates = [*guide[:28], *base, *guide[28:]] if guide_first else guide
     for candidate in candidates:
         name = normal_name(candidate["name"])
-        if any(
-            name == normal_name(place["name"])
-            or (
-                min(len(name), len(normal_name(place["name"]))) >= 7
-                and (
-                    name in normal_name(place["name"])
-                    or normal_name(place["name"]) in name
+        duplicate = next(
+            (
+                place
+                for place in merged
+                if name == normal_name(place["name"])
+                or (
+                    min(len(name), len(normal_name(place["name"]))) >= 7
+                    and (
+                        name in normal_name(place["name"])
+                        or normal_name(place["name"]) in name
+                    )
+                    and place.get("coords")
+                    and distance(*candidate["coords"], *place["coords"]) <= 0.5
                 )
-                and place.get("coords")
-                and distance(*candidate["coords"], *place["coords"]) <= 0.5
-            )
-            for place in merged
-        ):
+            ),
+            None,
+        )
+        if duplicate is not None:
+            if candidate.get("description") and not duplicate.get("description"):
+                duplicate["description"] = candidate["description"]
+                duplicate["description_source"] = candidate["source"]
             continue
-        merged.append(candidate)
+        merged.append(candidate.copy())
         if len(merged) >= MAX_CANDIDATES:
             break
     return merged

@@ -109,8 +109,17 @@ def test_real_trip_revision_and_private_replay(monkeypatch):
         }
         options = client.post("/v1/trips", json=multi).json()
         assert len(options["options"]) >= 3
-        estimate = client.post("/v1/trips/" + options["id"] + "/price-estimates",json=payload)
-        assert estimate.json() == {"status":"ok","low":1125,"high":2025,"basis":1500,"nights":1,"source":"waymark"}
+        estimate = client.post(
+            "/v1/trips/" + options["id"] + "/price-estimates", json=payload
+        )
+        assert estimate.json() == {
+            "status": "ok",
+            "low": 1125,
+            "high": 2025,
+            "basis": 1500,
+            "nights": 1,
+            "source": "waymark",
+        }
         path = "/v1/trips/" + multi["request_id"] + "/choice"
         choice = {"revision": 1, "index": 1}
         saved = client.post(path, json=choice).json()
@@ -627,3 +636,13 @@ def test_estimates_use_gemini_only_with_valid_bounded_range():
     route = {"connections": [{"mode": "Flight", "fare": 4000}]}
     result = lookup("flights", brief, route, FakePlanner())
     assert (result["low"], result["high"], result["source"]) == (7200, 10500, "gemini")
+
+
+def test_guide_description_uses_plain_text_and_excludes_ticket_advice():
+    from app.guides import listing_description
+
+    card = '<bdi class="note listing-content">A <b>maritime museum</b> beside the river. Tickets cost 15 euros. Its collection follows local boatbuilding.</bdi>'
+    assert (
+        listing_description(card)
+        == "A maritime museum beside the river. Its collection follows local boatbuilding."
+    )

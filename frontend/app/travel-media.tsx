@@ -32,24 +32,30 @@ export function PlanningScene({
           <span />
         </div>
         <div className="sceneField" />
-        <div className="sceneTrees" />
+        <div className="sceneTrees">
+          {Array.from({ length: 15 }, (_, i) => (
+            <i key={i} style={{ height: 21 + ((i * 13) % 28) }} />
+          ))}
+        </div>
         <div className="sceneRail" />
         <div className="sceneTrain">
           <div className="engine">
             <i />
-            <b />
             <span />
-            <em />
+            <em className="wheel" />
+            <em className="wheel rear" />
           </div>
           <div className="carriage">
             <i />
             <b />
-            <em />
+            <em className="wheel" />
+            <em className="wheel rear" />
           </div>
           <div className="carriage secondCarriage">
             <i />
             <b />
-            <em />
+            <em className="wheel" />
+            <em className="wheel rear" />
           </div>
         </div>
       </div>

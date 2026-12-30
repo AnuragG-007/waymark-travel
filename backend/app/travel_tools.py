@@ -366,6 +366,19 @@ def trip_places(brief):
     ]
 
 
+STOP_DESCRIPTIONS = {
+    "hawa": "Hawa Mahal is the Pink City's lattice-windowed palace facade. Its street-facing bays sit in the middle of Jaipur's Old City bazaar district.",
+    "amber": "Amber Fort stands on a hillside above Amer. The complex includes successive courtyards and Sheesh Mahal, known for its mirror work.",
+    "jantar": "Jantar Mantar is Jaipur's historic astronomical observatory. Its large masonry instruments were built to measure time and track positions in the sky.",
+    "gateway": "The Gateway of India is a waterfront arch at the tip of Colaba. The plaza looks out over Mumbai Harbour and sits near the Elephanta ferry departure point.",
+    "marine": "Marine Drive curves along Back Bay in South Mumbai. Its seafront promenade looks across the water towards Malabar Hill.",
+    "howrah": "Howrah Bridge is a steel cantilever crossing over the Hooghly River. The Kolkata riverbank offers a view of the bridge and the working ferry ghats.",
+    "victoria": "Victoria Memorial is a marble landmark set in gardens south of the Maidan. Its galleries explore Kolkata's history and the British colonial period.",
+    "dal": "Dal Lake is known for its houseboats and mountain backdrop. The public shoreline offers views across the water without taking a boat.",
+    "nets": "Fort Kochi's Chinese fishing nets use counterweights to lift large nets from the water. They line the harbour edge near the public waterfront.",
+}
+
+
 @mcp.tool()
 def compare_routes(
     brief: Brief, order: list[str], rain: dict[str, int | None]
@@ -447,6 +460,19 @@ def compare_routes(
             or option["total"] > brief.budget
         ):
             raise ValueError("Invalid alternative")
+        destination = brief.city.split(",")[0]
+        for stop in option["stops"]:
+            if not stop.get("description") and not stop.get("required"):
+                place_type = {
+                    "Heritage": "heritage site",
+                    "Museums": "museum or exhibition",
+                    "Outdoors": "outdoor site",
+                }.get(stop["interest"], "place to visit")
+                area = stop.get("area")
+                stop["description"] = STOP_DESCRIPTIONS.get(
+                    stop["id"],
+                    f"{stop['name']} is a {place_type} in {area + ', ' if area else ''}{destination}.",
+                )
         if brief.days > 1:
             option["base"] = stay_base(option["stops"])
         used = set()

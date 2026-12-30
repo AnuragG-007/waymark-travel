@@ -11,6 +11,8 @@ type Leg = {
   break: number;
 };
 export type Stop = {
+  description?: string;
+  description_source?: string;
   guide?: boolean;
   food?: {
     name: string;
@@ -190,6 +192,18 @@ export function Converter({
   );
 }
 
+export function mapPlace(place: { name: string; area?: string }, city: string) {
+  return [
+    ...new Set(
+      [
+        place.name.replaceAll("|", " "),
+        place.area?.replaceAll("|", " "),
+        city.replaceAll("|", " "),
+      ].filter(Boolean),
+    ),
+  ].join(", ");
+}
+
 export function Transfer({
   from,
   to,
@@ -201,7 +215,7 @@ export function Transfer({
 }) {
   const leg = to.leg;
   if (!leg) return null;
-  const location = (p: Stop) => p.coords?.join(",") || p.name + ", " + city;
+  const location = (p: Stop) => mapPlace(p, city);
   const link =
     "https://www.google.com/maps/dir/?" +
     new URLSearchParams({
@@ -218,7 +232,7 @@ export function Transfer({
             leg.mode
           ]
         }{" "}
-        · {leg.minutes} min · {inr(leg.cost)}
+        · {leg.minutes} min
         {leg.km != null
           ? " · " + leg.km + " km straight-line"
           : " · distance unknown"}
@@ -238,7 +252,7 @@ export function Transfer({
             )}
           >
             {{ walking: "Walk", transit: "Transit", driving: "Cab" }[r.mode]} ·{" "}
-            {r.minutes} min · {inr(r.cost)} ↗
+            {r.minutes} min ↗
           </a>
         ))}
     </div>
@@ -283,7 +297,6 @@ export function Options({
               {route.stops.length} stops · {route.travel_minutes} min local
               travel
             </span>
-            <span>{inr(route.transport)} in transfers</span>
             <span>
               {Array.from(
                 new Set(

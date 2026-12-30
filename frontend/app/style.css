@@ -348,17 +348,17 @@ fieldset .primary{grid-column:1/-1}
 .travelSceneCopy { padding:20px 25px 24px; }
 .travelSceneCopy small { gap:8px; color:#f9d18d; letter-spacing:.07em; text-transform:uppercase; }
 .planner .travelSceneCopy p { font-size:14px; line-height:1.55; }
-.travelScene { position:relative; isolation:isolate; height:210px; overflow:hidden; background:linear-gradient(180deg,#70abc2 0%,#c6dfd7 60%,#f4d3a0 85%); }
+.travelScene { position:relative; isolation:isolate; height:210px; overflow:hidden; background:linear-gradient(180deg,#273550 0%,#656c93 42%,#e4ad99 81%); }
 .sceneSun { position:absolute; left:68%; top:15%; width:52px; aspect-ratio:1; border-radius:50%; background:#ffe0a7; box-shadow:0 0 32px #ffd894aa; }
 .sceneCloud { position:absolute; width:103px; height:13px; border-radius:60%; background:#f9f4db9b; box-shadow:20px -7px 0 -2px #f9f4db9b, -21px 3px 0 -3px #f9f4db9b; animation:cloudDrift 12s ease-in-out infinite alternate; }
 .cloudLeft { top:20%; left:8%; }.cloudRight { top:31%; left:59%; animation-delay:-6s; }
 .sceneMountain { position:absolute; inset:32% -7% 9%; clip-path:polygon(0 80%,13% 52%,23% 65%,38% 10%,49% 44%,58% 64%,70% 27%,84% 62%,94% 43%,100% 70%,100% 100%,0 100%); }
-.mountainBack { background:#628e8d; transform:translateY(-9px) scaleX(1.08); }
-.mountainFront { background:linear-gradient(#537e70,#305e54); transform:translate(0,26px) scaleX(-1); }
-.sceneField { position:absolute; inset:auto 0 0; height:23%; background:linear-gradient(#5a7d5b,#3d6249); border-top:6px solid #90a474; }
-.sceneTrees { position:absolute; width:156%; height:28px; bottom:42px; background:repeating-linear-gradient(105deg,#2d554c 0 5px,transparent 6px 35px); opacity:.6; clip-path:polygon(0 100%,0 12%,100% 0,100% 100%); animation:treeSlide 6s linear infinite; }
+.mountainBack { background:#77789b; transform:translateY(-9px) scaleX(1.08); }
+.mountainFront { background:linear-gradient(#445673,#263d57); transform:translate(0,26px) scaleX(-1); }
+.sceneField { position:absolute; inset:auto 0 0; height:23%; background:linear-gradient(#39564e,#263e39); border-top:5px solid #6c8067; }
+.sceneTrees { position:absolute; left:-15%; display:flex; align-items:end; justify-content:space-between; width:145%; height:52px; bottom:36px; animation:treeSlide 8s ease-in-out infinite alternate; }
 .sceneRail { position:absolute; bottom:21px; width:120%; height:10px; border-block:2px solid #383e36; background:repeating-linear-gradient(90deg,#a69771 0 7px,#655c46 8px 17px); transform:skewY(-1deg); }
-.sceneTrain { display:flex; position:absolute; left:0; bottom:30px; gap:5px; align-items:end; width:219px; animation:crossRail 5.8s linear infinite; }
+.sceneTrain { display:flex; position:absolute; left:0; bottom:34px; gap:5px; align-items:end; width:219px; animation:crossRail 5.8s linear infinite; }
 .engine,.carriage { position:relative; background:#28534a; border-block:3px solid #edd09a; box-shadow:1px 4px 0 #223e36; }
 .engine { width:75px; height:36px; flex-shrink:0; border-radius:19px 7px 3px 6px; order:2; }
 .engine::before { content:""; position:absolute; right:14px; top:-11px; height:17px; width:37px; background:#2c5149; border-top:3px solid #e3a767; border-radius:7px 7px 0 0; }
@@ -366,8 +366,6 @@ fieldset .primary{grid-column:1/-1}
 .engine i,.carriage i,.carriage b { position:absolute; width:17px; height:11px; border-radius:3px; background:#f4dca7; top:4px; left:22%; }
 .carriage { width:64px; height:28px; border-radius:6px 8px 3px 3px; background:#b87952; }
 .carriage b { left:58%; }.secondCarriage { background:#907256; order:-1; }
-.engine em,.carriage em,.engine b { width:12px; height:12px; position:absolute; bottom:-8px; left:11px; border-radius:100%; background:conic-gradient(#27453e 0 22%,#d7ad7c 23% 28%,#27453e 29% 72%,#d7ad7c 73% 78%,#27453e 79%); border:2px solid #203732; animation:wheelSpin .43s linear infinite; box-shadow:31px 0 0 -2px #253b31; }
-.engine b { left:auto; right:7px; box-shadow:none; }
 .engine span { position:absolute; width:13px; aspect-ratio:1; right:3px; top:-13px; border-radius:50%; background:#fcf4dd; animation:steamPuff 1.1s ease-out infinite; }
 .scenePlane { position:absolute; top:24%; width:67px; height:10px; border-radius:100% 200% 55% 46%; background:#f9f4dd; box-shadow:inset 0 -3px #c39066; animation:flyRoute 7.2s linear infinite; }
 .scenePlane i { position:absolute; top:3px; width:22px; height:24px; left:20px; background:#e5ded1; clip-path:polygon(30% 0,100% 0,51% 100%,0 100%); }
@@ -392,3 +390,11 @@ fieldset .primary{grid-column:1/-1}
 .priceCheck p { font-size:13px; }
 @media(max-width:640px){ .result .revise {right:25px; top:27px; padding:10px 14px;font-size:12px} .tripCover{padding:77px 15px 38px;min-height:218px} .travelScene{height:175px} }
 @media(prefers-reduced-motion:reduce){ .sceneTrain{left:18%} .scenePlane{left:61%} .engine span{display:none} }
+.sceneTrees i { display:block; width:24px; flex-shrink:0; background:#233f42; clip-path:polygon(50% 0,69% 34%,62% 34%,82% 61%,70% 61%,95% 86%,57% 86%,57% 100%,43% 100%,43% 86%,5% 86%,30% 61%,18% 61%,38% 34%,31% 34%); }
+.sceneTrees i:nth-child(3n) { background:#304949; }
+.wheel { position:absolute; left:9px; bottom:-6px; width:11px; height:11px; border-radius:50%; background:#25323a; border:1px solid #192831; }
+.wheel.rear { left:auto; right:9px; }
+.wheel::after { content:""; position:absolute; inset:2px; border-radius:50%; background:conic-gradient(#9c8d7d 0 12%,#4d5360 12% 48%,#9c8d7d 48% 61%,#4d5360 61%); animation:wheelSpin .48s linear infinite; }
+.result .visitTip { color:#4f7166; font-size:13px; }
+.result .spotDescription { max-width:64ch; color:#263f39; }
+@media(prefers-reduced-motion:reduce){.wheel::after{animation:none}}

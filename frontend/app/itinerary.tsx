@@ -18,7 +18,7 @@ import {
   stopTip,
   type Journey,
 } from "./journey";
-import { inr, Transfer, type Stop } from "./routes";
+import { inr, mapPlace, Transfer, type Stop } from "./routes";
 
 const formatDate = (date: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...options }).format(
@@ -35,8 +35,7 @@ const clock = (minutes: number) =>
   String(Math.floor(minutes / 60)).padStart(2, "0") +
   ":" +
   String(minutes % 60).padStart(2, "0");
-const location = (stop: Stop, city: string) =>
-  stop.coords?.join(",") || stop.name + ", " + city;
+const location = (stop: Stop, city: string) => mapPlace(stop, city);
 
 function MapLinks({ stops, city }: { stops: Stop[]; city: string }) {
   if (stops.length < 2) return null;
@@ -144,7 +143,7 @@ function StopCard({
                   <a
                     href={
                       "https://www.google.com/maps/search/?api=1&query=" +
-                      encodeURIComponent(place.coords.join(","))
+                      encodeURIComponent(mapPlace(place, city))
                     }
                     target="_blank"
                     rel="noreferrer"
@@ -174,8 +173,22 @@ function StopCard({
             {stop.area && " · " + stop.area}
           </small>
           <h4>{stop.name}</h4>
-          <p>{stopTip(stop, rain)}</p>
+          {stop.description && (
+            <p className="spotDescription">{stop.description}</p>
+          )}
+          {stopTip(stop, rain) && (
+            <p className="visitTip">{stopTip(stop, rain)}</p>
+          )}
           <div className="timelineActions">
+            {stop.description_source && (
+              <a
+                href={stop.description_source}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Description source ↗
+              </a>
+            )}
             <a
               href={
                 "https://www.google.com/maps/search/?api=1&query=" +
@@ -401,7 +414,9 @@ export function Itinerary({
           })}
         </div>
       </div>
-      {stops.some((s) => s.guide || s.food?.some((p) => p.guide)) && (
+      {stops.some(
+        (s) => s.description_source || s.guide || s.food?.some((p) => p.guide),
+      ) && (
         <p className="note">
           Includes place listings adapted from the linked Wikivoyage guides
           under{" "}
