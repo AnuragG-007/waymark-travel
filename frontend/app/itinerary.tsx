@@ -173,12 +173,16 @@ function StopCard({
             {stop.area && " · " + stop.area}
           </small>
           <h4>{stop.name}</h4>
-          {stop.description && (
-            <p className="spotDescription">{stop.description}</p>
-          )}
-          {stopTip(stop, rain) && (
-            <p className="visitTip">{stopTip(stop, rain)}</p>
-          )}
+          <p className="spotDescription">
+            {stop.description ||
+              stopTip(stop, rain) ||
+              "Check the place reference or map for visitor details."}
+          </p>
+          {stop.description &&
+            stopTip(stop, rain) &&
+            stop.description !== stopTip(stop, rain) && (
+              <p className="visitTip">{stopTip(stop, rain)}</p>
+            )}
           <div className="timelineActions">
             {stop.description_source && (
               <a

@@ -11,6 +11,7 @@ from itertools import zip_longest
 from math import isfinite
 from threading import BoundedSemaphore
 from time import monotonic
+from unicodedata import category, normalize
 from urllib.parse import quote, unquote
 
 import httpx
@@ -107,6 +108,11 @@ RULES = [
 
 def normal_name(name):
     return " ".join(re.findall(r"[^\W_]+", name.casefold()))
+
+
+def comparison_name(name):
+    plain = "".join(c for c in normalize("NFKD", name) if category(c) != "Mn")
+    return normal_name(plain)
 
 
 def fetch(page_name):
@@ -289,17 +295,17 @@ def supplement(city, lat, lon, base, *, guide_first=False):
     merged = [] if guide_first else [p.copy() for p in base]
     candidates = [*guide[:28], *base, *guide[28:]] if guide_first else guide
     for candidate in candidates:
-        name = normal_name(candidate["name"])
+        name = comparison_name(candidate["name"])
         duplicate = next(
             (
                 place
                 for place in merged
-                if name == normal_name(place["name"])
+                if name == comparison_name(place["name"])
                 or (
-                    min(len(name), len(normal_name(place["name"]))) >= 7
+                    min(len(name), len(comparison_name(place["name"]))) >= 7
                     and (
-                        name in normal_name(place["name"])
-                        or normal_name(place["name"]) in name
+                        name in comparison_name(place["name"])
+                        or comparison_name(place["name"]) in name
                     )
                     and place.get("coords")
                     and distance(*candidate["coords"], *place["coords"]) <= 0.5

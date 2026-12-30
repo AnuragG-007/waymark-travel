@@ -12,6 +12,7 @@ class Planner:
     def __init__(self, provider=None):
         self.model = None
         provider = provider or setting("PROVIDER", "groq")
+        self.provider = provider
         try:
             if provider == "groq" and os.getenv("GROQ_API_KEY"):
                 from langchain_groq import ChatGroq
@@ -25,9 +26,9 @@ class Planner:
                 from langchain_google_genai import ChatGoogleGenerativeAI
 
                 self.model = ChatGoogleGenerativeAI(
-                    model=setting("GEMINI_MODEL"),
+                    model=setting("GEMINI_MODEL") or "gemini-3.1-flash-lite",
                     api_key=os.environ["GEMINI_API_KEY"],
-                    timeout=4,
+                    timeout=12,
                     max_retries=0,
                 )
         except Exception as error:  # noqa: BLE001 - optional provider SDKs raise distinct exceptions
@@ -36,9 +37,10 @@ class Planner:
     def choose(self, fallback, prompt, valid):
         if self.model is not None:
             try:
-                response = self.model.with_structured_output(type(fallback)).invoke(
-                    prompt
-                )
+                options = {"method": "json_schema"} if self.provider == "gemini" else {}
+                response = self.model.with_structured_output(
+                    type(fallback), **options
+                ).invoke(prompt)
                 value = type(fallback).model_validate(response)
                 if valid(value):
                     return value, "provider"

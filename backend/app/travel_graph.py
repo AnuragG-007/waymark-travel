@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from app.alternatives import matches
 from app.errors import ServiceError
+from app.stop_descriptions import describe_routes
 
 
 @asynccontextmanager
@@ -73,7 +74,7 @@ def rank_candidates(places, interests):
     return sorted(places, key=lambda p: -len(matches(p, interests)))
 
 
-def trip_graph(client, planner, saver):
+def trip_graph(client, planner, saver, gemini=None):
     def call(name, arguments):
         async def invoke():
             with fail_after(22 if name == "compare_routes" else 9):
@@ -266,7 +267,15 @@ def trip_graph(client, planner, saver):
             changes.append(
                 f"Trip estimate: INR {previous['review']['total']} → INR {state['review']['total']}"
             )
-        return {"changes": changes}
+        options = state.get("options") or []
+        routes = describe_routes(
+            options or [state["schedule"]], state["brief"]["city"], gemini
+        )
+        return {
+            "changes": changes,
+            "schedule": routes[0],
+            "options": routes if options else [],
+        }
 
     builder = StateGraph(TripState)
     builder.add_node("research", research)

@@ -124,7 +124,12 @@ class TripRequest(Brief):
 
 
 def graph_for(db):
-    return trip_graph(app.state.client, app.state.planner, PostgresSaver(db))
+    return trip_graph(
+        app.state.client,
+        app.state.planner,
+        PostgresSaver(db),
+        gemini=app.state.price_planner,
+    )
 
 
 def config(tid):

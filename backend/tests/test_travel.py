@@ -58,7 +58,7 @@ def test_real_trip_revision_and_private_replay(monkeypatch):
         pytest.skip("Dedicated PostgreSQL required")
     monkeypatch.setenv("WAYMARK_DATABASE_URL", url)
     monkeypatch.setenv("WAYMARK_PROVIDER", "disabled")
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "")
     migrate(url)
     with TestClient(app, headers={"x-waymark": "1"}) as client:
         assert client.get("/ready").status_code == 200
@@ -645,4 +645,63 @@ def test_guide_description_uses_plain_text_and_excludes_ticket_advice():
     assert (
         listing_description(card)
         == "A maritime museum beside the river. Its collection follows local boatbuilding."
+    )
+
+
+def test_descriptions_fill_all_routes_and_preserve_private_stop_names():
+    from app.stop_descriptions import DescriptionBatch, describe_routes
+
+    class Gemini:
+        def choose(self, fallback, prompt, valid):
+            assert "private meeting" not in prompt
+            result = DescriptionBatch.model_validate(
+                {
+                    "descriptions": [
+                        {
+                            "id": "museum",
+                            "text": "Explore the local history collections and leave time to compare two galleries during your museum visit.",
+                        }
+                    ]
+                }
+            )
+            assert valid(result)
+            assert not valid(
+                DescriptionBatch.model_validate(
+                    {
+                        "descriptions": [
+                            {"id": "invented", "text": "A place outside the catalog."}
+                        ]
+                    }
+                )
+            )
+            return result, "provider"
+
+    result = describe_routes(
+        [
+            {"stops": [{"id": "museum", "name": "City Museum", "interest": "Museums"}]},
+            {
+                "stops": [
+                    {
+                        "id": "park",
+                        "name": "Local Park",
+                        "interest": "Outdoors",
+                        "description": "Walk the garden paths.",
+                    },
+                    {"id": "private", "name": "private meeting", "required": True},
+                ]
+            },
+        ],
+        "Osaka",
+        Gemini(),
+    )
+    assert all(p["description"] for route in result for p in route["stops"])
+    assert "local history" in result[0]["stops"][0]["description"]
+    assert result[1]["stops"][0]["description"] == "Walk the garden paths."
+
+
+def test_osaka_romanized_names_deduplicate():
+    from app.guides import comparison_name
+
+    assert comparison_name("Osaka Tenmangū Shrine") == comparison_name(
+        "Osaka tenmangu shrine"
     )
